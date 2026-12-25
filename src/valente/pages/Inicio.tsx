@@ -1,3 +1,4 @@
+import { StudyControlCard } from '../../integration/StudyControlCard';
 import { ArrowUpRight, BookOpen, CalendarRange, Sparkles } from 'lucide-react';
 import { useResumo, saudacao } from '../useResumo';
 import type { Ir } from '../nav';
@@ -16,7 +17,7 @@ function Inicio({ ir }: { ir: Ir }) {
         <CorpoMapa pcts={r.pcts} onSelect={id => ir({ t: 'area', id })} className="max-w-[470px] mx-auto mt-7" />
         <p className="text-xs text-mute text-center">Indicadores do mapa: execução da rotina existente na semana.</p>
       </section>
-      <div className="space-y-5"><TodayEntries /><Big3Card r={r} />
+      <div className="space-y-5"><StudyControlCard/><TodayEntries /><Big3Card r={r} />
         <section className="painel p-4"><h2 className="font-medium">Sua rotina existente</h2><p className="text-sm text-mute mt-1 mb-3">Preservada do aplicativo anterior. Revise os horários e objetivos antes de usá-la como seu plano atual.</p><details><summary className="text-cyan cursor-pointer text-sm">Abrir rotina e checks</summary><div className="mt-3"><MissoesDoDia r={r} comFiltros /><button className="gv-link mt-3" onClick={() => ir({ t: 'rotina' })}>Editar agenda semanal →</button></div></details></section>
         <div className="grid sm:grid-cols-2 gap-3"><button className="gv-quick" onClick={() => ir({ t: 'biblioteca' })}><BookOpen size={20} /><span><strong>Diário e arquivos</strong><small>Anote, envie e encontre materiais</small></span><ArrowUpRight size={16} /></button><button className="gv-quick" onClick={() => ir({ t: 'assistente' })}><Sparkles size={20} /><span><strong>Falar com o General</strong><small>Organize o próximo passo</small></span><ArrowUpRight size={16} /></button></div>
       </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BarChart3, CalendarRange, Home, LayoutGrid, Repeat, Target, BookOpen, Sparkles, User as UserIcon } from 'lucide-react';
+import { StudyBridgeProvider } from './integration/StudyBridgeProvider';
 import { WorkspaceProvider } from './valente/workspace';
 import { AssistantPage, LibraryPage } from './valente/pages/Workspace';
 import Rotina from './pages/Rotina';
@@ -222,7 +223,7 @@ export default function App() {
 
   return (
     <ValenteProvider key={user.uid}>
-      <WorkspaceProvider><Casca /></WorkspaceProvider>
+      <WorkspaceProvider><StudyBridgeProvider><Casca /></StudyBridgeProvider></WorkspaceProvider>
     </ValenteProvider>
   );
 }
