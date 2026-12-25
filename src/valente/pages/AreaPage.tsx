@@ -1,3 +1,4 @@
+import { StudyControlCard } from '../../integration/StudyControlCard';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Minus, Plus, Trash2 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -543,6 +544,7 @@ export default function AreaPage({ id, ir }: { id: AreaId; ir: Ir }) {
         </div>
       </section>
 
+      {id==='leitura'&&<StudyControlCard mode="study"/>}{id==='comunicacao'&&<StudyControlCard mode="communication"/>}{id==='memorizacao'&&<StudyControlCard mode="review"/>}
       <AreaRecords area={id} />
       <div className="grid gap-4 lg:grid-cols-2 items-start">
         <div className="space-y-4 min-w-0">

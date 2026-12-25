@@ -14,7 +14,7 @@ const legacyAreas: Record<AreaId, string[]> = {
   leitura: ['desenvolvimento'], comunicacao: ['desenvolvimento', 'relacionamento'], memorizacao: ['desenvolvimento'],
 };
 function matches(entry: Entry, area?: AreaId) {
-  return !area || entry.area_id === area || (!entry.type.startsWith('gv_') && legacyAreas[area].includes(entry.area_id));
+  return entry.type!=='gv_ap_sync' && (!area || entry.area_id === area || (!entry.type.startsWith('gv_') && legacyAreas[area].includes(entry.area_id)));
 }
 function ErrorText({ text }: { text: string }) { return text ? <p role="alert" className="text-bad text-sm py-2">{text}</p> : null; }
 
@@ -153,7 +153,7 @@ export function LibraryPage() {
   const [kind, setKind] = useState('');
   const [archived, setArchived] = useState(false);
   const [adding, setAdding] = useState(false);
-  const list = entries.filter(e => Boolean(e.data.archived) === archived && (!module || matches(e, module as AreaId)) && (!kind || e.type === kind) && `${titleOf(e)} ${e.data.texto || e.data.notas || ''}`.toLowerCase().includes(query.toLowerCase()));
+  const list = entries.filter(e => e.type!=='gv_ap_sync' && Boolean(e.data.archived) === archived && (!module || matches(e, module as AreaId)) && (!kind || e.type === kind) && `${titleOf(e)} ${e.data.texto || e.data.notas || ''}`.toLowerCase().includes(query.toLowerCase()));
   return <div className="gv-page space-y-5"><header className="gv-page-header"><div><p className="text-cyan text-sm">Tudo em um lugar</p><h1>Diário e arquivos</h1><p>Escreva, organize materiais e encontre seus registros anteriores.</p></div><Botao variante="primario" onClick={() => setAdding(!adding)}><Plus size={14} className="inline mr-2" />Novo registro</Botao></header>
     {adding && <EntryEditor kind="gv_diary" onClose={() => setAdding(false)} />}
     <UploadPanel />
