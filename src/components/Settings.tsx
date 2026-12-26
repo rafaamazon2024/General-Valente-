@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Bell, User, Zap, Target, Clock, Loader2 } from 'lucide-react';
+import { Save, Bell, User, Target, Clock, Loader2 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { db, doc, getDoc, setDoc } from '../firebase';
 import { useFcm } from '../hooks/useFcm';
@@ -197,60 +197,6 @@ export default function Settings() {
               </div>
             ))}
           </div>
-        </section>
-
-        {/* Data Migration */}
-        <section className="col-span-full bg-white/50 backdrop-blur-xl border border-black/10 p-8 rounded-3xl space-y-6">
-          <div className="flex items-center gap-3 text-[#d97706] mb-2">
-            <Zap size={20} />
-            <h3 className="font-mono text-xs font-bold uppercase tracking-widest">Migração_De_Dados</h3>
-          </div>
-          <p className="text-gray-600 text-xs">
-            Se você já utilizava o sistema anteriormente (offline), pode migrar seus registros locais para sua conta segura na nuvem.
-          </p>
-          <button
-            onClick={async () => {
-              if (!confirm('Deseja migrar seus dados locais para o Firebase? Isso pode duplicar itens se já tiverem sido migrados.')) return;
-              try {
-                const res = await fetch('/api/records-all');
-                const localRecords = await res.json();
-                
-                if (!localRecords || localRecords.length === 0) {
-                  alert('Nenhum dado local encontrado para migrar.');
-                  return;
-                }
-
-                alert(`Iniciando migração de ${localRecords.length} registros...`);
-                
-                const { collection, addDoc, db: firestoreDb } = await import('../firebase');
-                
-                let successCount = 0;
-                for (const record of localRecords) {
-                  try {
-                    await addDoc(collection(firestoreDb, 'records'), {
-                      area_id: record.area_id,
-                      type: record.type,
-                      data: record.data,
-                      uid: user.uid,
-                      created_at: record.created_at || new Date().toISOString(),
-                      updated_at: record.updated_at || new Date().toISOString()
-                    });
-                    successCount++;
-                  } catch (e) {
-                    console.error('Erro ao migrar item:', e);
-                  }
-                }
-                
-                alert(`Migração concluída! ${successCount} de ${localRecords.length} registros migrados com sucesso.`);
-              } catch (error) {
-                console.error('Erro na migração:', error);
-                alert('Erro durante a migração.');
-              }
-            }}
-            className="px-6 py-3 bg-black/5 border border-black/10 rounded-xl text-[14px] font-mono font-bold text-[#14120d] hover:bg-[#d97706]/20 hover:border-[#d97706]/50 transition-all uppercase tracking-widest"
-          >
-            Migrar_Registros_Locais_Para_Nuvem
-          </button>
         </section>
       </div>
     </div>

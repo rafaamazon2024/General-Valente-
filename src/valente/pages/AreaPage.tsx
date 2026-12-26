@@ -509,7 +509,11 @@ const POSICAO_BANNER: Record<AreaId, string> = {
 
 // ---------- Página ----------
 
-export default function AreaPage({ id, ir }: { id: AreaId; ir: Ir }) {
+export default function AreaPage({ id, ir, foco }: { id: AreaId; ir: Ir; foco?: boolean }) {
+  // Vindo de uma missão do Hoje, abre direto na prática do dia.
+  useEffect(() => {
+    if (foco) document.getElementById('pratica-do-dia')?.scrollIntoView({ block: 'start' });
+  }, [id, foco]);
   const r = useResumo();
   const def = AREA_POR_ID[id];
   const Icon = def.icon;
@@ -573,15 +577,17 @@ export default function AreaPage({ id, ir }: { id: AreaId; ir: Ir }) {
             {missoes.length === 0 ? <Vazio>Sem missão desta área hoje ({diaDe(r.hoje) === 'SU' ? 'domingo' : 'dia livre'}).</Vazio> : missoes.map((m) => <MissaoLinhaPublica key={m.id} m={m} r={r} />)}
           </section>
 
-          {id === 'esporte' && <><Treino r={r} /><section className="legado-claro"><BibliotecaExercicios /></section></>}
+          {id === 'esporte' && <><div id="pratica-do-dia"><Treino r={r} /></div><section className="legado-claro"><BibliotecaExercicios /></section></>}
         </div>
 
         <div className="space-y-4 min-w-0">
+          {id !== 'esporte' && <div id="pratica-do-dia" className="space-y-4">
           {id === 'leitura' && <Livro r={r} />}
           {id === 'alimentacao' && <Refeicoes r={r} />}
           {id === 'carreira' && <CarreiraResumo r={r} />}
           {id === 'comunicacao' && <PresencaCarisma r={r} />}
           {id === 'memorizacao' && <OperacaoMemoria40 r={r} />}
+          </div>}
 
           <section className="painel p-4">
             <Titulo>Indicadores de hoje</Titulo>

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { Check, ChevronDown, Clock, Play, Plus, Minus, Pause, ShieldAlert } from 'lucide-react';
+import { Clock, Plus, Minus, ShieldAlert } from 'lucide-react';
 import {
   AREAS, AREA_POR_ID, COR, META_KCAL, ROTULO, situacao, type AreaId,
 } from '../areas';
@@ -11,111 +11,16 @@ import {
   type CelulaHeat,
 } from '../calc';
 import type { Big3Item } from '../store';
-import { useResumo, type MissaoComEstado } from '../useResumo';
+import { useResumo } from '../useResumo';
 import type { Ir } from '../nav';
 import { useTreinoHoje } from '../../hooks/useTreinoHoje';
 import { useExercicios } from '../../hooks/useExercicios';
+import { ESTADO_COR, ESTADO_ROTULO } from './PainelDia';
 import { Barra, Botao, Pct, Selo, Titulo, Vazio } from './kit';
 
 type R = ReturnType<typeof useResumo>;
 
-// ---------- Missões do dia ----------
-
-const ESTADO_ROTULO: Record<string, string> = {
-  pendente: 'Pendente', iniciada: 'Em andamento', adiada: 'Adiada', feita: 'Concluída',
-};
-const ESTADO_COR: Record<string, string> = {
-  pendente: '#8493a5', iniciada: '#22d3ee', adiada: '#fbbf24', feita: '#34d399',
-};
-
-type Filtro = 'todas' | 'pendentes' | 'andamento' | 'concluidas';
-
-function MissaoLinha({ m, r }: { m: MissaoComEstado; r: R }) {
-  const [aberta, setAberta] = useState(false);
-  const feita = m.estado === 'feita';
-  const area = AREA_POR_ID[m.area];
-  return (
-    <div className="border-b border-line last:border-0">
-      <div className="flex items-center gap-3 py-3">
-        <button
-          aria-label={feita ? 'Reabrir missão' : 'Concluir missão'}
-          onClick={() => r.mudarMissao(m.id, feita ? 'reabrir' : 'concluir').catch(() => undefined)}
-          className="w-6 h-6 shrink-0 rounded-sm border flex items-center justify-center cursor-pointer transition-colors"
-          style={{ borderColor: feita ? COR.otimo : 'var(--color-line2)', background: feita ? `${COR.otimo}25` : 'transparent' }}
-        >
-          {feita && <Check size={15} color={COR.otimo} />}
-        </button>
-        <button className="flex-1 min-w-0 text-left cursor-pointer" onClick={() => setAberta(!aberta)}>
-          <div className={`text-[15px] leading-tight truncate ${feita ? 'text-mute line-through' : 'text-ink'}`}>{m.titulo}</div>
-          <div className="flex items-center gap-2 mt-1 flex-wrap">
-            <span className="rotulo" style={{ fontSize: 10 }}>{area.curto}</span>
-            {m.inicio && <span className="rotulo num" style={{ fontSize: 10 }}>{m.inicio}</span>}
-            {m.duracao ? <span className="rotulo num" style={{ fontSize: 10 }}>{m.duracao} min</span> : null}
-            <span className="rotulo" style={{ fontSize: 10, color: ESTADO_COR[m.estado] }}>{ESTADO_ROTULO[m.estado]}</span>
-          </div>
-        </button>
-        <button aria-label="Detalhes" onClick={() => setAberta(!aberta)} className="p-1 text-mute cursor-pointer">
-          <ChevronDown size={18} className={`transition-transform ${aberta ? 'rotate-180' : ''}`} />
-        </button>
-      </div>
-      {aberta && (
-        <div className="pb-3 pl-9 space-y-3">
-          {m.nota && <p className="text-sm text-mute leading-relaxed">{m.nota}</p>}
-          <div className="flex gap-2 flex-wrap">
-            {!feita && m.estado !== 'iniciada' && (
-              <Botao onClick={() => r.mudarMissao(m.id, 'iniciar').catch(() => undefined)}><Play size={12} className="inline mr-1" />Iniciar</Botao>
-            )}
-            {!feita && m.estado !== 'adiada' && (
-              <Botao onClick={() => r.mudarMissao(m.id, 'adiar').catch(() => undefined)}><Pause size={12} className="inline mr-1" />Adiar</Botao>
-            )}
-            {m.estado !== 'pendente' && !feita && <Botao onClick={() => r.mudarMissao(m.id, 'reabrir').catch(() => undefined)}>Voltar a pendente</Botao>}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export { MissaoLinha as MissaoLinhaPublica };
-
-export function MissoesDoDia({ r, comFiltros = false }: { r: R; comFiltros?: boolean }) {
-  const [filtro, setFiltro] = useState<Filtro>('todas');
-  const feitas = r.missoes.filter((m) => m.estado === 'feita').length;
-  const total = r.missoes.length;
-  const lista = r.missoes.filter((m) => {
-    if (filtro === 'pendentes') return m.estado === 'pendente' || m.estado === 'adiada';
-    if (filtro === 'andamento') return m.estado === 'iniciada';
-    if (filtro === 'concluidas') return m.estado === 'feita';
-    return true;
-  });
-  const filtros: [Filtro, string][] = [['todas', 'Todas'], ['pendentes', 'Pendentes'], ['andamento', 'Em andamento'], ['concluidas', 'Concluídas']];
-
-  return (
-    <section className="painel p-4">
-      <Titulo extra={<Pct v={r.execHoje.pct} className="text-2xl font-semibold" />}>Missões do dia</Titulo>
-      <div className="flex items-baseline gap-4 mb-3">
-        <span className="text-sm text-ink num">{feitas} de {total} concluídas</span>
-        <span className="text-sm text-mute num">{total - feitas} pendentes</span>
-      </div>
-      <Barra pct={r.execHoje.pct} alt={5} />
-      {comFiltros && (
-        <div className="flex gap-1.5 mt-4 flex-wrap">
-          {filtros.map(([k, l]) => (
-            <button
-              key={k}
-              onClick={() => setFiltro(k)}
-              className="rotulo px-2.5 py-1.5 rounded-sm border cursor-pointer"
-              style={{ borderColor: filtro === k ? COR.sem : 'var(--color-line2)', background: filtro === k ? 'var(--color-panel2)' : 'transparent', color: filtro === k ? 'var(--color-cyan)' : undefined }}
-            >{l}</button>
-          ))}
-        </div>
-      )}
-      <div className="mt-2">
-        {lista.length === 0 ? <Vazio>Nenhuma missão neste filtro.</Vazio> : lista.map((m) => <MissaoLinha key={m.id} m={m} r={r} />)}
-      </div>
-    </section>
-  );
-}
+export { MissaoLinha as MissaoLinhaPublica } from './PainelDia';
 
 // ---------- Próxima ação ----------
 

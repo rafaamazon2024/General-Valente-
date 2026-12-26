@@ -14,12 +14,13 @@ import {
   type DiaSemana,
 } from '../config/rotinaSeed';
 import { FRENTES, FRENTES_POR_ID } from '../config/frentesSeed';
+import { areaDoBloco, type AreaId } from '../valente/areas';
 import { useRotinaHoje } from '../hooks/useRotinaHoje';
 import { useRotinaConfig } from '../hooks/useRotinaConfig';
 
 type Aba = 'hoje' | 'semana';
 
-export default function Rotina({ onNavigate }: { onNavigate: (area: string) => void }) {
+export default function Rotina({ onNavigate }: { onNavigate: (area?: AreaId) => void }) {
   const [aba, setAba] = useState<Aba>('hoje');
   const [diaSelecionado, setDiaSelecionado] = useState<DiaSemana>(() => diaDaSemana());
   const [agoraMin, setAgoraMin] = useState(() => {
@@ -231,7 +232,7 @@ export default function Rotina({ onNavigate }: { onNavigate: (area: string) => v
                 </div>
                 <div className="routine-actions">
                 <button
-                  onClick={() => onNavigate(FRENTES_POR_ID[b.frenteId]?.areaId || 'dashboard')}
+                  onClick={() => onNavigate(areaDoBloco(b))}
                   title="Abrir área"
                   aria-label={`Abrir área de ${b.titulo}`}
                   className="routine-action"
@@ -266,7 +267,7 @@ export default function Rotina({ onNavigate }: { onNavigate: (area: string) => v
               <label className="text-xs font-bold text-ink">Área<select value={editing.frenteId} onChange={(e) => setEditing({ ...editing, frenteId: e.target.value })} className="mt-2 w-full rounded-xl border border-line bg-panel2 p-3 text-sm">{FRENTES.filter(f => f.tipo === 'entrada').map(f => <option key={f.id} value={f.id}>{f.nome}</option>)}</select></label>
               <label className="text-xs font-bold text-ink">Categoria<select value={editing.categoria} onChange={(e) => setEditing({ ...editing, categoria: e.target.value as CategoriaRotina })} className="mt-2 w-full rounded-xl border border-line bg-panel2 p-3 text-sm">{Object.entries(CATEGORIA_META).map(([id, meta]) => <option key={id} value={id}>{meta.label}</option>)}</select></label>
               <fieldset className="sm:col-span-2"><legend className="mb-2 text-xs font-bold text-ink">Repete nos dias</legend><div className="flex flex-wrap gap-2">{DIAS_ORDEM.map((dia) => <button type="button" key={dia} onClick={() => setEditing({ ...editing, dias: editing.dias.includes(dia) ? editing.dias.filter(d => d !== dia) : [...editing.dias, dia] })} className={`rounded-xl border px-3 py-2 text-xs font-black ${editing.dias.includes(dia) ? 'border-[#d97706] bg-[#d97706]/10 text-[var(--routine-accent)]' : 'border-line text-mute'}`}>{DIA_LABEL[dia]}</button>)}</div></fieldset>
-              <label className="sm:col-span-2 text-xs font-bold text-ink">O que farei neste horário<textarea rows={3} value={editing.nota} onChange={(e) => setEditing({ ...editing, nota: e.target.value })} className="mt-2 w-full resize-none rounded-xl border border-line p-3 text-sm" /></label>
+              <label className="sm:col-span-2 text-xs font-bold text-ink">O que farei neste horário<textarea rows={3} value={editing.nota} onChange={(e) => setEditing({ ...editing, nota: e.target.value })} className="mt-2 w-full resize-none rounded-xl border border-line p-3 text-sm" /><span className="mt-2 block font-normal text-mute">Para dividir em etapas com check, escreva assim: Terço 10m; Diário 5m; Bíblia 10m</span></label>
             </div>
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
               <button type="button" onClick={async () => { if (confirm('Remover este bloco recorrente da agenda?')) { await removeBloco(editing.id); setEditing(null); } }} className="flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-black uppercase tracking-wider text-bad hover:bg-red-500/10"><Trash2 size={16} /> Remover</button>

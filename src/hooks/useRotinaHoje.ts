@@ -70,7 +70,7 @@ export function useRotinaHoje(date: string = todayStr()) {
         {
           uid: user.uid,
           date,
-          blocos_feitos: jaFeito ? arrayRemove(blocoId) : arrayUnion(blocoId),
+          blocos_feitos: jaFeito ? arrayRemove(blocoId, ...feitos.filter((f) => f.startsWith(`${blocoId}:`))) : arrayUnion(blocoId),
           updated_at: new Date().toISOString(),
         },
         { merge: true }

@@ -3,7 +3,7 @@ import { BookOpen, Download, FileText, Plus, Sparkles } from 'lucide-react';
 import { useAuth } from '../../components/AuthContext';
 import { AREAS, AREA_POR_ID, type AreaId } from '../areas';
 import { useValente } from '../store';
-import { useWorkspace, titleOf, dueToday, validateFile, type Entry } from '../workspace';
+import { useWorkspace, titleOf, dueToday, atrasada, paraHoje, validateFile, type Entry } from '../workspace';
 import { Botao, Titulo, Vazio } from '../ui/kit';
 import type { Ir } from '../nav';
 
@@ -63,19 +63,29 @@ export function EntryEditor({ area, kind = 'gv_note', entry, onClose }: { area?:
 }
 
 export function TodayEntries() {
-  const { entries, error, loading } = useWorkspace();
+  const { entries, error, loading, save } = useWorkspace();
   const { hoje } = useValente();
   const [adding, setAdding] = useState(false);
-  const list = entries.filter(e => dueToday(e, hoje));
+  const [moveError, setMoveError] = useState('');
+  const list = entries.filter(e => dueToday(e, hoje) && !atrasada(e, hoje));
+  const late = entries.filter(e => atrasada(e, hoje));
+  async function move(entry: Entry) {
+    setMoveError('');
+    try { await save(paraHoje(entry, hoje), entry.id); }
+    catch { setMoveError('Não foi possível trazer a tarefa para hoje. Tente novamente.'); }
+  }
   const { logs } = useValente();
   const completed = list.filter(e => e.data.status === 'Concluído' || logs[hoje]?.feitos.includes(`record:${e.id}`)).length;
-  return <section className="painel p-4 space-y-3"><Titulo extra={<Botao onClick={() => setAdding(!adding)}>+ Tarefa</Botao>}>Seu plano de hoje</Titulo>
+  return <section className="painel p-4 space-y-3"><Titulo extra={<Botao onClick={() => setAdding(!adding)}>+ Tarefa</Botao>}>Tarefas e planos de hoje</Titulo>
     <p className="text-sm text-mute">Tarefas e planos que você cadastrou. Abra um item para ver as instruções e dar check.</p>
     {list.length > 0 && <p className="text-sm text-cyan num">{completed} de {list.length} concluídos · {list.length - completed} pendentes</p>}
     <ErrorText text={error} />
     {adding && <EntryEditor kind="gv_task" onClose={() => setAdding(false)} />}
     {loading ? <Vazio>Carregando registros…</Vazio> : !list.length && <Vazio>Seu próximo passo começa aqui. Cadastre uma tarefa ou um plano em uma área.</Vazio>}
     {list.map(entry => <EntryCard key={entry.id} entry={entry} check />)}
+    {late.length > 0 && <div className="border-t border-line pt-3 space-y-3"><h3 className="text-sm font-medium text-warn">Atrasadas ({late.length})</h3><ErrorText text={moveError} />
+      {late.map(entry => <div key={entry.id}><EntryCard entry={entry} check /><button className="gv-link py-2 px-1" aria-label={`Fazer hoje: ${titleOf(entry)}`} onClick={() => void move(entry)}>Fazer hoje</button></div>)}
+    </div>}
   </section>;
 }
 
@@ -221,14 +231,15 @@ export function AssistantPage({ ir }: { ir: Ir }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const today = entries.filter(e => dueToday(e, hoje));
+  const today = entries.filter(e => dueToday(e, hoje) && !atrasada(e, hoje));
+  const late = entries.filter(e => atrasada(e, hoje));
   const done = logs[hoje]?.feitos || [];
   async function ask(e: FormEvent) {
     e.preventDefault(); if (!user || busy) return;
     setBusy(true); setError('');
     try {
       const token = await user.getIdToken();
-      const context = share ? { hoje, planos: today.map(x => ({ titulo: titleOf(x), feito: x.data.status === 'Concluído' || done.includes(`record:${x.id}`) })), metas: config.metas, checksRotina: done.length, materiais: entries.filter(x => selected.includes(x.id)).map(x => ({ titulo: titleOf(x), texto: String(x.data.texto || x.data.notas || '').slice(0, 6000) })) } : undefined;
+      const context = share ? { hoje, planos: [...today, ...late].map(x => ({ titulo: titleOf(x), feito: x.data.status === 'Concluído' || done.includes(`record:${x.id}`) })), metas: config.metas, checksRotina: done.length, materiais: entries.filter(x => selected.includes(x.id)).map(x => ({ titulo: titleOf(x), texto: String(x.data.texto || x.data.notas || '').slice(0, 6000) })) } : undefined;
       const res = await fetch('/api/assistant', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ prompt, context }), signal: AbortSignal.timeout(45000) });
       const result = await res.json(); if (!res.ok) throw new Error(result.error || 'Assistente indisponível.');
       setAnswer(result.answer);
@@ -236,7 +247,7 @@ export function AssistantPage({ ir }: { ir: Ir }) {
     finally { setBusy(false); }
   }
   return <div className="gv-page space-y-5"><header className="gv-page-header"><div><p className="text-cyan text-sm">Acompanhamento com contexto</p><h1>Assistente General</h1><p>Entenda seu dia e escolha o próximo passo.</p></div><Sparkles className="text-cyan" /></header>
-    <section className="painel p-5 space-y-3"><Titulo>Seu acompanhamento agora</Titulo><ErrorText text={recordsError} /><p>{today.length} tarefas e planos cadastrados para hoje · {today.filter(x => x.data.status === 'Concluído' || done.includes(`record:${x.id}`)).length} concluídos.</p><p className="text-sm text-mute">Este resumo é calculado com seus registros. A análise por IA funciona quando o serviço está configurado; ela acompanha os dados enviados durante a consulta, sem monitoramento em segundo plano.</p><Botao onClick={() => ir({ t: 'inicio' })}>Voltar ao Hoje</Botao></section>
+    <section className="painel p-5 space-y-3"><Titulo>Seu acompanhamento agora</Titulo><ErrorText text={recordsError} /><p>{today.length} tarefas e planos cadastrados para hoje · {today.filter(x => x.data.status === 'Concluído' || done.includes(`record:${x.id}`)).length} concluídos.{late.length > 0 && ` ${late.length} ${late.length === 1 ? 'tarefa atrasada' : 'tarefas atrasadas'}.`}</p><p className="text-sm text-mute">Este resumo é calculado com seus registros. A análise por IA funciona quando o serviço está configurado; ela acompanha os dados enviados durante a consulta, sem monitoramento em segundo plano.</p><Botao onClick={() => ir({ t: 'inicio' })}>Voltar ao Hoje</Botao></section>
     <form onSubmit={ask} className="painel p-5 space-y-4"><Titulo>Conversar com a IA</Titulo>
       <label className="block">Sua pergunta<textarea required maxLength={3000} rows={4} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Como posso organizar minhas prioridades de hoje?" /></label>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} />Compartilhar com a IA do Google os títulos dos planos de hoje, seus checks, metas e os textos que eu selecionar abaixo. Arquivos e diário não são enviados automaticamente.</label>

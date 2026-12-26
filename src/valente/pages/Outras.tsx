@@ -60,7 +60,7 @@ export function CicloPagina({ ir }: { ir: Ir }) {
         <div>
           <div className="rotulo" style={{ color: 'var(--color-cyan)' }}>Ciclo de 12 semanas</div>
           <h1 className="text-2xl font-semibold">Semana {r.semana.n} de 12</h1>
-          {r.semana.concluido && <p className="text-sm text-warn mt-1">Ciclo concluído. Defina um novo início em Perfil.</p>}
+          <p className="text-sm text-mute mt-1">Ciclo {(r.config.ciclosAnteriores?.length || 0) + 1}. Ao fim das 12 semanas, o próximo começa sozinho.</p>
         </div>
         <Botao variante="primario" onClick={() => ir({ t: 'revisao' })}>Revisão semanal</Botao>
       </div>
@@ -126,7 +126,36 @@ export function CicloPagina({ ir }: { ir: Ir }) {
           </section>
         </div>
       </div>
+      <CiclosAnteriores r={r} />
     </div>
+  );
+}
+
+function CiclosAnteriores({ r }: { r: ReturnType<typeof useResumo> }) {
+  const lista = r.config.ciclosAnteriores || [];
+  if (!lista.length) return null;
+  return (
+    <section className="painel p-4">
+      <Titulo>Ciclos anteriores</Titulo>
+      {lista.map((c, i) => {
+        const datas: string[] = [];
+        for (let d = c.inicio; d <= c.fim; d = somaDias(d, 1)) datas.push(d);
+        const e = execucaoDatas(datas, r.logs, r.hoje, undefined, r.config.rotina);
+        const semanas = Object.keys({ ...c.big3, ...c.revisoes }).sort((a, b) => Number(a) - Number(b));
+        return (
+          <details key={c.inicio} className="py-3 border-b border-line last:border-0">
+            <summary className="cursor-pointer text-sm">Ciclo {i + 1} · {dataCurta(c.inicio)} a {dataCurta(c.fim)} · <span className="num">{e.feito} de {e.planejado} missões ({e.pct ?? 0}%)</span></summary>
+            {semanas.length === 0 ? <Vazio>Sem Big 3 ou revisão registrados neste ciclo.</Vazio> : semanas.map((n) => (
+              <div key={n} className="py-2 text-sm">
+                <div className="rotulo">Semana {n}</div>
+                {(c.big3[n] || []).map((b) => <p key={b.id} className="mt-1">{b.titulo} · {b.progresso}%</p>)}
+                {c.revisoes[n] && <p className="text-mute mt-1">{c.revisoes[n].licoes || c.revisoes[n].destaques || 'Revisão sem texto.'}</p>}
+              </div>
+            ))}
+          </details>
+        );
+      })}
+    </section>
   );
 }
 
@@ -151,7 +180,8 @@ export function RevisaoPagina({ ir }: { ir: Ir }) {
     const rev: Revisao = { ...f, criadaEm: new Date().toISOString() };
     const extra: Record<string, unknown> = { revisoes: { [String(n)]: rev } };
     const proxima = f.big3Proxima.map((t) => t.trim()).filter(Boolean);
-    if (n < 12 && proxima.length && !(r.config.big3[String(n + 1)] || []).length) {
+    // Na semana 12, o Big 3 seguinte já entra na semana 1 do próximo ciclo.
+    if (proxima.length && !(r.config.big3[String(n + 1)] || []).length) {
       extra.big3 = { [String(n + 1)]: proxima.map((t, i) => ({ id: `${Date.now()}${i}`, titulo: t, progresso: 0 })) };
     }
     await r.salvarConfig(extra);
@@ -373,7 +403,7 @@ export function PerfilPagina() {
           <input type="date" value={data} onChange={(e) => setData(e.target.value)} />
           <Botao variante="primario" onClick={() => r.salvarConfig({ ciclo_inicio: data })} className="shrink-0">Salvar</Botao>
         </div>
-        <p className="text-xs text-mute mt-2">Use uma segunda-feira. Muda a contagem de semanas; nada do histórico é apagado.</p>
+        <p className="text-xs text-mute mt-2">Use uma segunda-feira. O ciclo renova sozinho a cada 12 semanas; mude aqui só para recomeçar em outra data. Nada do histórico é apagado.</p>
       </section>
 
       <section className="painel p-4">

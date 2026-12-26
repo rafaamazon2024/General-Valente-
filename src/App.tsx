@@ -9,6 +9,7 @@ import LockScreen from './components/LockScreen';
 import Login from './pages/Login';
 import { useAuth } from './components/AuthContext';
 import { db, doc, onSnapshot } from './firebase';
+import { PlayerProvider } from './valente/player';
 import { ValenteProvider, useValente } from './valente/store';
 import { rotaKey, type Ir, type Rota } from './valente/nav';
 import { CapaceteImg, Logo } from './valente/ui/Capacete';
@@ -36,7 +37,7 @@ export function Pagina({ rota, ir, desktop }: { rota: Rota; ir: Ir; desktop: boo
     case 'inicio': return desktop ? <InicioDesktop ir={ir} /> : <InicioMobile ir={ir} />;
     case 'biblioteca': return <LibraryPage />;
     case 'assistente': return <AssistantPage ir={ir} />;
-    case 'rotina': return <div className="gv-page"><Rotina onNavigate={() => ir({ t: 'areas' })} /></div>;
+    case 'rotina': return <div className="gv-page"><Rotina onNavigate={(id) => ir(id ? { t: 'area', id } : { t: 'areas' })} /></div>;
     case 'ciclo': return <CicloPagina ir={ir} />;
     case 'general': return <GeneralPagina ir={ir} />;
     case 'habitos': return <HabitosPagina />;
@@ -45,7 +46,7 @@ export function Pagina({ rota, ir, desktop }: { rota: Rota; ir: Ir; desktop: boo
     case 'big3': return <Big3Pagina />;
     case 'relatorios': return <RelatoriosPagina ir={ir} />;
     case 'revisao': return <RevisaoPagina ir={ir} />;
-    case 'area': return <AreaPage id={rota.id} ir={ir} />;
+    case 'area': return <AreaPage id={rota.id} foco={rota.foco} ir={ir} />;
   }
 }
 
@@ -132,6 +133,7 @@ function Casca() {
   }
 
   return (
+    <PlayerProvider desktop={desktop}>
     <div className="min-h-screen bg-bg text-ink flex">
       <AnimatePresence>
         {bloqueado && (
@@ -205,6 +207,7 @@ function Casca() {
         </nav>
       )}
     </div>
+    </PlayerProvider>
   );
 }
 

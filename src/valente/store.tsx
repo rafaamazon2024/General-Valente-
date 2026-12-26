@@ -1,11 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  db, collection, doc, query, where, onSnapshot, setDoc, arrayUnion, arrayRemove,
+  db, collection, doc, query, where, onSnapshot, setDoc, arrayUnion, arrayRemove, writeBatch,
   handleFirestoreError, OperationType,
 } from '../firebase';
 import { useAuth } from '../components/AuthContext';
 import { dateStr, todayStr } from '../utils/date';
 import type { AreaId } from './areas';
+import { chaveSemana, ciclosEncerrados, inicioVigente, semanasDoCiclo } from './calc';
+import { mudancaDaEtapa } from './etapas';
+import type { Planilha } from './links';
 import type { BlocoRotina } from '../config/rotinaSeed';
 
 // ---------- Tipos ----------
@@ -42,10 +45,24 @@ export interface MetricasDia {
   refeicoes: Refeicao[];
 }
 
+export interface CicloEncerrado {
+  inicio: string;
+  fim: string;
+  big3: Record<string, Big3Item[]>;
+  revisoes: Record<string, Revisao>;
+}
+
 export interface ConfigValente {
   rotina?: BlocoRotina[];
   metaKcal?: number;
+  /** Início do ciclo em andamento (já considerando a renovação automática). */
   ciclo_inicio: string;
+  /** Primeiro início já usado; mantém o histórico quando a data muda no Perfil. */
+  ciclo_primeiro?: string;
+  ciclosAnteriores?: CicloEncerrado[];
+  /** Link do Spotify por etapa ou missão. */
+  musicas?: Record<string, string>;
+  planilhas?: Planilha[];
   metas: Partial<Record<AreaId, string>>;
   big3: Record<string, Big3Item[]>;
   revisoes: Record<string, Revisao>;
@@ -73,6 +90,7 @@ interface ValenteCtx {
   hoje: string;
   estadoMissao: (id: string, date?: string) => EstadoMissao;
   mudarMissao: (id: string, acao: 'concluir' | 'iniciar' | 'adiar' | 'reabrir', date?: string) => Promise<void>;
+  mudarEtapa: (missaoId: string, etapaIds: string[], etapaId: string) => Promise<void>;
   setMetrica: (date: string, key: string, valor: number | boolean) => Promise<void>;
   addRefeicao: (date: string, nome: string, kcal: number, atuais: Refeicao[]) => Promise<void>;
   removeRefeicao: (date: string, id: string, atuais: Refeicao[]) => Promise<void>;
@@ -155,16 +173,30 @@ export function ValenteProvider({ children }: { children: React.ReactNode }) {
 
   // Ler a conta não cria nem substitui um ciclo. O início é salvo explicitamente no Perfil.
 
-  const config: ConfigValente = useMemo(() => ({
+  // A renovação após 12 semanas é calculada, não gravada: o histórico continua nas datas originais.
+  const config: ConfigValente = useMemo(() => {
+    const base = configRaw?.ciclo_inicio || segundaDaSemana(new Date());
+    const inicio = inicioVigente(base, hoje);
+    const primeiro = configRaw?.ciclo_primeiro || base;
+    return {
     rotina,
-    ciclo_inicio: configRaw?.ciclo_inicio || segundaDaSemana(new Date()),
+    ciclo_inicio: inicio,
+    ciclo_primeiro: primeiro,
+    ciclosAnteriores: ciclosEncerrados(primeiro, inicio).map((c) => ({
+      ...c,
+      big3: semanasDoCiclo(configRaw?.big3, c.inicio, primeiro),
+      revisoes: semanasDoCiclo(configRaw?.revisoes, c.inicio, primeiro),
+    })),
+    musicas: configRaw?.musicas || {},
+    planilhas: configRaw?.planilhas || [],
     metas: configRaw?.metas || {},
-    big3: configRaw?.big3 || {},
-    revisoes: configRaw?.revisoes || {},
+    big3: semanasDoCiclo(configRaw?.big3, inicio, primeiro),
+    revisoes: semanasDoCiclo(configRaw?.revisoes, inicio, primeiro),
     livro: configRaw?.livro,
     memoria40: configRaw?.memoria40,
     metaKcal: configRaw?.metaKcal,
-  }), [configRaw, rotina]);
+    };
+  }, [configRaw, rotina, hoje]);
 
   const estadoMissao = useCallback((id: string, date: string = hoje): EstadoMissao => {
     const l = logs[date];
@@ -178,7 +210,9 @@ export function ValenteProvider({ children }: { children: React.ReactNode }) {
   const mudarMissao = useCallback(async (id: string, acao: 'concluir' | 'iniciar' | 'adiar' | 'reabrir', date: string = hoje) => {
     if (!user) return;
     const campos: Record<string, unknown> = { uid: user.uid, date, updated_at: new Date().toISOString() };
-    const feitos = acao === 'concluir' ? arrayUnion(id) : arrayRemove(id);
+    // Reabrir a missão também limpa as etapas dela (ids "missao:etapa").
+    const etapas = acao === 'reabrir' ? (logs[date]?.feitos || []).filter((f) => f.startsWith(`${id}:`)) : [];
+    const feitos = acao === 'concluir' ? arrayUnion(id) : arrayRemove(id, ...etapas);
     const iniciados = acao === 'iniciar' ? arrayUnion(id) : arrayRemove(id);
     const adiados = acao === 'adiar' ? arrayUnion(id) : arrayRemove(id);
     campos.blocos_feitos = feitos;
@@ -191,7 +225,24 @@ export function ValenteProvider({ children }: { children: React.ReactNode }) {
       handleFirestoreError(e, OperationType.UPDATE, `rotina_logs/${user.uid}_${date}`);
       throw e;
     }
-  }, [user, hoje]);
+  }, [user, hoje, logs]);
+
+  const mudarEtapa = useCallback(async (missaoId: string, etapaIds: string[], etapaId: string) => {
+    if (!user) return;
+    const { marcar, desmarcar } = mudancaDaEtapa(logs[hoje]?.feitos || [], missaoId, etapaIds, etapaId);
+    const ref = doc(db, 'rotina_logs', `${user.uid}_${hoje}`);
+    const base = { uid: user.uid, date: hoje, updated_at: new Date().toISOString() };
+    try {
+      const lote = writeBatch(db);
+      if (marcar.length) lote.set(ref, { ...base, blocos_feitos: arrayUnion(...marcar) }, { merge: true });
+      if (desmarcar.length) lote.set(ref, { ...base, blocos_feitos: arrayRemove(...desmarcar) }, { merge: true });
+      if (marcar.includes(missaoId)) lote.set(ref, { ...base, blocos_iniciados: arrayRemove(missaoId), blocos_adiados: arrayRemove(missaoId) }, { merge: true });
+      await lote.commit();
+    } catch (e) {
+      setErro('Não foi possível salvar a etapa. Tente novamente.');
+      handleFirestoreError(e, OperationType.UPDATE, `rotina_logs/${user.uid}_${hoje}`);
+    }
+  }, [user, hoje, logs]);
 
   const escreverMetricas = useCallback(async (date: string, dados: Record<string, unknown>) => {
     if (!user) return;
@@ -219,23 +270,29 @@ export function ValenteProvider({ children }: { children: React.ReactNode }) {
   const salvarConfig = useCallback(async (parcial: Record<string, unknown>) => {
     if (!user) return;
     if (configRaw === null) { setErro('A configuração ainda não foi carregada. Recarregue antes de editar.'); return; }
+    const dados = { ...parcial };
+    // As telas falam em semana "1".."12"; no banco cada ciclo tem suas próprias chaves.
+    for (const campo of ['big3', 'revisoes']) {
+      if (dados[campo]) dados[campo] = Object.fromEntries(Object.entries(dados[campo] as object).map(([n, v]) => [chaveSemana(config.ciclo_inicio, Number(n)), v]));
+    }
+    if (dados.ciclo_inicio && configRaw.ciclo_inicio && !configRaw.ciclo_primeiro) dados.ciclo_primeiro = configRaw.ciclo_inicio;
     try {
       await setDoc(
         doc(db, 'valente_config', user.uid),
-        { uid: user.uid, updated_at: new Date().toISOString(), ...parcial },
+        { uid: user.uid, updated_at: new Date().toISOString(), ...dados },
         { merge: true },
       );
     } catch (e) {
       setErro('Não foi possível salvar suas configurações. Tente novamente.');
       handleFirestoreError(e, OperationType.UPDATE, `valente_config/${user.uid}`);
     }
-  }, [user, configRaw]);
+  }, [user, configRaw, config.ciclo_inicio]);
 
   const value: ValenteCtx = {
     erro,
     carregando: !(prontos.logs && prontos.metricas && prontos.config && prontos.rotina),
     logs, metricas, config, hoje,
-    estadoMissao, mudarMissao, setMetrica, addRefeicao, removeRefeicao, salvarConfig,
+    estadoMissao, mudarMissao, mudarEtapa, setMetrica, addRefeicao, removeRefeicao, salvarConfig,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

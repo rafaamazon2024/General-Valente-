@@ -62,6 +62,15 @@ export function dueToday(entry: Entry, today: string): boolean {
   }
   return false;
 }
+const dataDaTarefa = (entry: Entry) => entry.data.date || entry.data.prazo;
+/** Tarefa ainda aberta cuja data já passou. */
+export function atrasada(entry: Entry, today: string): boolean {
+  return dueToday(entry, today) && (entry.type === 'gv_task' || entry.type === 'tarefa') && entry.data.status !== 'Concluído' && dataDaTarefa(entry) < today;
+}
+/** Traz a tarefa para hoje, no mesmo campo de data que ela já usava. */
+export function paraHoje(entry: Entry, today: string): Omit<Entry, 'id'> {
+  return { area_id: entry.area_id, type: entry.type, data: { ...entry.data, [entry.data.date ? 'date' : 'prazo']: today } };
+}
 export const MAX_FILE_BYTES = 500 * 1024;
 export function validateFile(file: Pick<File, 'size' | 'name'>) {
   if (file.size > MAX_FILE_BYTES) throw new Error('O limite por arquivo é 500 KB. Use um link para materiais maiores.');

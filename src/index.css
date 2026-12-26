@@ -127,6 +127,7 @@ input, textarea, select {
   outline: none;
 }
 input:focus, textarea:focus, select:focus { border-color: var(--color-cyan); }
+input.sr-only { width: 1px; padding: 0; margin: -1px; border: 0; }
 input[type="checkbox"] { width: auto; padding: 0; }
 input[type="range"] { padding: 0; accent-color: var(--color-cyan); }
 

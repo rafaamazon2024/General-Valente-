@@ -31,16 +31,57 @@ export function diaDe(s: string): DiaSemana {
 
 // ---------- Ciclo ----------
 
+export const DIAS_CICLO = 84;
+
+function diasEntre(de: string, ate: string): number {
+  return Math.round((parseData(ate).getTime() - parseData(de).getTime()) / 86400000);
+}
+
+/** Ciclo em andamento: ao fim de 12 semanas o próximo começa sozinho, sem gravar nada. */
+export function inicioVigente(base: string, hoje: string): string {
+  const completos = Math.max(0, Math.floor(diasEntre(base, hoje) / DIAS_CICLO));
+  return somaDias(base, completos * DIAS_CICLO);
+}
+
+/** Ciclos encerrados entre o primeiro início registrado e o ciclo atual. */
+export function ciclosEncerrados(primeiro: string, atual: string): { inicio: string; fim: string }[] {
+  const out: { inicio: string; fim: string }[] = [];
+  for (let ini = primeiro; ini < atual; ini = somaDias(ini, DIAS_CICLO)) {
+    const fim = somaDias(ini, DIAS_CICLO - 1);
+    out.push({ inicio: ini, fim: fim < atual ? fim : somaDias(atual, -1) });
+  }
+  return out;
+}
+
+/** Chave de Big 3 e revisões por ciclo. A semana 13 é a semana 1 do ciclo seguinte. */
+export function chaveSemana(inicio: string, n: number): string {
+  return n > 12 ? `${somaDias(inicio, DIAS_CICLO)}_${n - 12}` : `${inicio}_${n}`;
+}
+
+/** Semanas 1 a 12 de um ciclo. Registros antigos ("1".."12") pertencem ao primeiro ciclo. */
+export function semanasDoCiclo<T>(mapa: Record<string, T> | undefined, inicio: string, primeiro: string): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (let n = 1; n <= 12; n++) {
+    const v = mapa?.[chaveSemana(inicio, n)] ?? (inicio === primeiro ? mapa?.[String(n)] : undefined);
+    if (v !== undefined) out[String(n)] = v;
+  }
+  return out;
+}
+
+export function semanaDoDia(hoje: string): string[] {
+  const segunda = somaDias(hoje, -((parseData(hoje).getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => somaDias(segunda, i));
+}
+
 export interface SemanaInfo {
   n: number; // 1..12
-  concluido: boolean;
   aindaNaoComecou: boolean;
 }
 
 export function semanaAtual(config: ConfigValente, hoje: string): SemanaInfo {
   const diff = Math.floor((parseData(hoje).getTime() - parseData(config.ciclo_inicio).getTime()) / 86400000);
   const bruto = Math.floor(diff / 7) + 1;
-  return { n: Math.min(12, Math.max(1, bruto)), concluido: bruto > 12, aindaNaoComecou: bruto < 1 };
+  return { n: Math.min(12, Math.max(1, bruto)), aindaNaoComecou: bruto < 1 };
 }
 
 export function datasDaSemana(config: ConfigValente, n: number): string[] {

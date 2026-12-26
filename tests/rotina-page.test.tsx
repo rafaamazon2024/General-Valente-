@@ -50,7 +50,7 @@ it('mantém navegação e check-in separados da edição da agenda', () => {
   const navigate = vi.fn();
   render(<Rotina onNavigate={navigate} />);
   fireEvent.click(screen.getByRole('button', { name: 'Abrir área de Ritual da manhã' }));
-  expect(navigate).toHaveBeenCalledWith('espiritualidade');
+  expect(navigate).toHaveBeenCalledWith('espiritual');
   fireEvent.click(screen.getByRole('button', { name: 'Desmarcar Ritual da manhã' }));
   expect(state.toggleBloco).toHaveBeenCalledWith('ritual_manha');
   expect(state.upsertBloco).not.toHaveBeenCalled();

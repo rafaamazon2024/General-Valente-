@@ -199,10 +199,17 @@ export const MISSOES: Missao[] = [
   },
 ];
 
+const AREA_DA_FRENTE: Record<string, AreaId> = { espiritualidade: 'espiritual', saude: 'esporte', carreira: 'carreira', financeira: 'carreira', emocional: 'mindfulness', relacionamento: 'comunicacao' };
+
+/** Área que o atalho de um bloco da agenda deve abrir. */
+export function areaDoBloco(b: Pick<BlocoRotina, 'id' | 'frenteId'>): AreaId | undefined {
+  if (b.id === 'almoco') return 'alimentacao';
+  return AREA_DO_BLOCO[b.id] || AREA_DA_FRENTE[b.frenteId];
+}
+
 export function missoesDoDia(dia: DiaSemana, blocos?: BlocoRotina[]): Missao[] {
-  const frentes: Record<string, AreaId> = { espiritualidade: 'espiritual', saude: 'esporte', carreira: 'carreira', financeira: 'carreira', emocional: 'mindfulness', relacionamento: 'comunicacao' };
   const rotina = blocos ? blocos.flatMap<Missao>(b => {
-    const area = b.id in AREA_DO_BLOCO ? AREA_DO_BLOCO[b.id] : frentes[b.frenteId];
+    const area = b.id in AREA_DO_BLOCO ? AREA_DO_BLOCO[b.id] : AREA_DA_FRENTE[b.frenteId];
     return area ? [{ id: b.id, titulo: b.titulo, area, inicio: b.inicio, fim: b.fim, dias: b.dias, duracao: duracaoMin(b), nota: b.nota }] : [];
   }) : MISSOES;
   const fonte = blocos ? [...rotina, MISSOES.find(m => m.id === 'alimentacao_dia')!] : rotina;
