@@ -62,30 +62,32 @@ export function EntryEditor({ area, kind = 'gv_note', entry, onClose }: { area?:
   </form>;
 }
 
-export function TodayEntries() {
+export function TodayEntries({ embutido = false }: { embutido?: boolean }) {
   const { entries, error, loading, save } = useWorkspace();
   const { hoje } = useValente();
   const [adding, setAdding] = useState(false);
   const [moveError, setMoveError] = useState('');
-  const list = entries.filter(e => dueToday(e, hoje) && !atrasada(e, hoje));
+  const { logs } = useValente();
+  const feito = (e: Entry) => e.data.status === 'Concluído' || Boolean(logs[hoje]?.feitos.includes(`record:${e.id}`));
+  const list = entries.filter(e => dueToday(e, hoje) && !atrasada(e, hoje)).sort((a, b) => Number(feito(a)) - Number(feito(b)));
   const late = entries.filter(e => atrasada(e, hoje));
   async function move(entry: Entry) {
     setMoveError('');
     try { await save(paraHoje(entry, hoje), entry.id); }
     catch { setMoveError('Não foi possível trazer a tarefa para hoje. Tente novamente.'); }
   }
-  const { logs } = useValente();
-  const completed = list.filter(e => e.data.status === 'Concluído' || logs[hoje]?.feitos.includes(`record:${e.id}`)).length;
-  return <section className="painel p-4 space-y-3"><Titulo extra={<Botao onClick={() => setAdding(!adding)}>+ Tarefa</Botao>}>Tarefas e planos de hoje</Titulo>
-    <p className="text-sm text-mute">Tarefas e planos que você cadastrou. Abra um item para ver as instruções e dar check.</p>
+  const completed = list.filter(feito).length;
+  return <section className={`${embutido ? '' : 'painel p-4 '}space-y-3`}>{embutido
+    ? <div className="flex items-center justify-between"><h3 className="text-sm font-medium text-cyan">Tarefas</h3><Botao onClick={() => setAdding(!adding)}>+ Tarefa</Botao></div>
+    : <Titulo extra={<Botao onClick={() => setAdding(!adding)}>+ Tarefa</Botao>}>Tarefas e planos de hoje</Titulo>}
     {list.length > 0 && <p className="text-sm text-cyan num">{completed} de {list.length} concluídos · {list.length - completed} pendentes</p>}
     <ErrorText text={error} />
     {adding && <EntryEditor kind="gv_task" onClose={() => setAdding(false)} />}
-    {loading ? <Vazio>Carregando registros…</Vazio> : !list.length && <Vazio>Seu próximo passo começa aqui. Cadastre uma tarefa ou um plano em uma área.</Vazio>}
+    {loading ? <Vazio>Carregando registros…</Vazio> : !list.length && <Vazio>Nenhuma tarefa com data de hoje.</Vazio>}
     {list.map(entry => <EntryCard key={entry.id} entry={entry} check />)}
-    {late.length > 0 && <div className="border-t border-line pt-3 space-y-3"><h3 className="text-sm font-medium text-warn">Atrasadas ({late.length})</h3><ErrorText text={moveError} />
+    {late.length > 0 && <details className="border-t border-line pt-3"><summary className="text-sm font-medium text-warn cursor-pointer py-1">Atrasadas ({late.length})</summary><div className="space-y-3 pt-3"><ErrorText text={moveError} />
       {late.map(entry => <div key={entry.id}><EntryCard entry={entry} check /><button className="gv-link py-2 px-1" aria-label={`Fazer hoje: ${titleOf(entry)}`} onClick={() => void move(entry)}>Fazer hoje</button></div>)}
-    </div>}
+    </div></details>}
   </section>;
 }
 

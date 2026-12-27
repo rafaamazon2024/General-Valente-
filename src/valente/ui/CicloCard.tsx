@@ -33,7 +33,8 @@ export function CicloCard({ r, ir }: { r: R; ir: Ir }) {
       <Titulo extra={<Pct v={r.execSemana.pct} className="text-2xl font-semibold" />}>Ciclo {ciclosAnteriores.length + 1} · Semana {r.semana.n} de 12</Titulo>
       <Barra pct={r.execSemana.pct} alt={5} />
       <div className="flex justify-between gap-3 mt-2 text-sm text-mute"><span className="num">{curta(inicio)} a {curta(somaDias(inicio, DIAS_CICLO - 1))}</span><button className="gv-link" onClick={() => ir({ t: 'ciclo' })}>Ver plano →</button></div>
-      <div className="flex items-center justify-between gap-3 mt-4"><h3 className="text-sm font-medium">Planilhas do ciclo</h3><Botao onClick={() => { setAberto(!aberto); setErro(''); }}><Plus size={12} className="inline mr-1" />Planilha</Botao></div>
+      <details className="mt-3"><summary className="text-sm font-medium cursor-pointer py-1">Planilhas do ciclo ({visiveis.length})</summary>
+      <div className="flex justify-end mt-2"><Botao onClick={() => { setAberto(!aberto); setErro(''); }}><Plus size={12} className="inline mr-1" />Planilha</Botao></div>
       {!visiveis.length && !aberto && <p className="text-sm text-mute mt-2">Adicione os links das suas tabelas para abrir daqui.</p>}
       {visiveis.length > 0 && <ul className="mt-2 divide-y divide-line">{visiveis.map((p) => (
         <li key={p.id}><div className="flex items-center gap-2">
@@ -50,6 +51,7 @@ export function CicloCard({ r, ir }: { r: R; ir: Ir }) {
         {erro && <p role="alert" className="text-sm text-bad">{erro}</p>}
         <button className="gv-primary">Salvar planilha</button>
       </form>}
+      </details>
     </section>
   );
 }

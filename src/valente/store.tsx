@@ -63,6 +63,8 @@ export interface ConfigValente {
   /** Link do Spotify por etapa ou missão. */
   musicas?: Record<string, string>;
   planilhas?: Planilha[];
+  /** Missões do dia mínimo. */
+  essenciais?: string[];
   metas: Partial<Record<AreaId, string>>;
   big3: Record<string, Big3Item[]>;
   revisoes: Record<string, Revisao>;
@@ -189,6 +191,7 @@ export function ValenteProvider({ children }: { children: React.ReactNode }) {
     })),
     musicas: configRaw?.musicas || {},
     planilhas: configRaw?.planilhas || [],
+    essenciais: configRaw?.essenciais,
     metas: configRaw?.metas || {},
     big3: semanasDoCiclo(configRaw?.big3, inicio, primeiro),
     revisoes: semanasDoCiclo(configRaw?.revisoes, inicio, primeiro),

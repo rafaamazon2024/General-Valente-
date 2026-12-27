@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { chaveSemana, ciclosEncerrados, inicioVigente, semanaDoDia, semanasDoCiclo } from '../src/valente/calc';
+import { chaveSemana, ciclosEncerrados, diaCumprido, essenciaisDoDia, sequencia, inicioVigente, semanaDoDia, semanasDoCiclo } from '../src/valente/calc';
 import { etapasDaNota, mudancaDaEtapa } from '../src/valente/etapas';
 import { embedSpotify, linkSeguro } from '../src/valente/links';
 import { areaDoBloco } from '../src/valente/areas';
@@ -39,6 +39,23 @@ describe('renovação do ciclo', () => {
   it('mostra a semana de segunda a domingo', () => {
     expect(semanaDoDia('2026-12-26')).toEqual(['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']);
     expect(semanaDoDia('2026-12-27')[0]).toBe('2026-12-21');
+  });
+});
+
+describe('dia mínimo', () => {
+  const log = (...feitos: string[]) => ({ feitos, iniciados: [], adiados: [] });
+  const config = { ciclo_inicio: '2026-12-28', metas: {}, big3: {}, revisoes: {} } as any;
+  it('usa as essenciais do dia e completa com a próxima da agenda', () => {
+    expect(essenciaisDoDia('2026-12-28', {})).toEqual(['ritual_manha', 'academia', 'trabalho_manha']);
+    expect(essenciaisDoDia('2026-12-29', {})).toEqual(['ritual_manha', 'leitura_aprofundada', 'trabalho_manha']);
+    expect(essenciaisDoDia('2026-12-27', {})).toHaveLength(3);
+    expect(essenciaisDoDia('2026-12-28', { essenciais: ['vendas'] })).toContain('vendas');
+  });
+  it('cumpre o dia com as 3 essenciais, em qualquer ordem', () => {
+    expect(diaCumprido('2026-12-28', config, { '2026-12-28': log('trabalho_manha', 'ritual_manha') })).toBe(false);
+    const logs = { '2026-12-28': log('trabalho_manha', 'academia', 'ritual_manha') };
+    expect(diaCumprido('2026-12-28', config, logs)).toBe(true);
+    expect(sequencia(config, logs, '2026-12-29').dias).toBe(1);
   });
 });
 

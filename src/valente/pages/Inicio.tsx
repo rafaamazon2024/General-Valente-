@@ -1,30 +1,35 @@
+import { ArrowUpRight } from 'lucide-react';
 import { StudyControlCard } from '../../integration/StudyControlCard';
-import { ArrowUpRight, BookOpen, CalendarRange, Sparkles } from 'lucide-react';
 import { useResumo, saudacao } from '../useResumo';
 import type { Ir } from '../nav';
 import { AREAS } from '../areas';
 import CorpoMapa from '../ui/CorpoMapa';
+import { AgoraFaixa } from '../ui/AgoraFaixa';
 import { Big3Card } from '../ui/widgets';
 import { PainelDia } from '../ui/PainelDia';
 import { CicloCard } from '../ui/CicloCard';
 import { PlaylistCard } from '../ui/PlaylistCard';
+import { Recolhivel } from '../ui/Recolhivel';
 import { TodayEntries } from './Workspace';
 
 function Inicio({ ir }: { ir: Ir }) {
   const r = useResumo();
-  return <div className="gv-page space-y-6">
-    <header className="gv-page-header"><div><p className="text-cyan text-sm">Seu desenvolvimento, um dia de cada vez</p><h1>{saudacao(r.agora)}, {r.nome}.</h1><p>Veja o plano, realize a atividade e dê check.</p></div><button className="gv-pill" onClick={() => ir({ t: 'ciclo' })}><CalendarRange size={16} />Semana {r.semana.n} de 12<ArrowUpRight size={14} /></button></header>
-    <div className="grid gap-5 xl:grid-cols-[minmax(320px,0.95fr)_minmax(0,1.1fr)] items-start">
-      <section className="painel-destaque p-5 order-2 xl:order-1 xl:sticky xl:top-5 min-w-0">
-        <p className="text-xs text-cyan tracking-widest uppercase">General Valente</p><h2 className="text-xl font-semibold mt-2">O homem que estou construindo</h2><p className="text-sm text-mute mt-2">Toque em uma área para abrir seu plano, práticas e registros.</p>
-        <CorpoMapa pcts={r.pcts} onSelect={id => ir({ t: 'area', id })} className="max-w-[470px] mx-auto mt-7" />
-        <p className="text-xs text-mute text-center">Indicadores do mapa: execução da rotina existente na semana.</p>
-      </section>
-      <div className="space-y-5 order-1 xl:order-2 min-w-0"><CicloCard r={r} ir={ir} /><PlaylistCard r={r} /><PainelDia r={r} ir={ir} /><TodayEntries /><Big3Card r={r} /><StudyControlCard/>
-        <div className="grid sm:grid-cols-2 gap-3"><button className="gv-quick" onClick={() => ir({ t: 'biblioteca' })}><BookOpen size={20} /><span><strong>Diário e arquivos</strong><small>Anote, envie e encontre materiais</small></span><ArrowUpRight size={16} /></button><button className="gv-quick" onClick={() => ir({ t: 'assistente' })}><Sparkles size={20} /><span><strong>Falar com o General</strong><small>Organize o próximo passo</small></span><ArrowUpRight size={16} /></button></div>
+  return <div className="gv-page space-y-4">
+    <h1 className="text-xl lg:text-2xl font-semibold">{saudacao(r.agora)}, {r.nome}.</h1>
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,1fr)] items-start">
+      <div className="space-y-4 min-w-0">
+        <AgoraFaixa r={r} />
+        <PainelDia r={r} ir={ir}><TodayEntries embutido /></PainelDia>
+      </div>
+      <div className="space-y-4 min-w-0">
+        <CicloCard r={r} ir={ir} />
+        <PlaylistCard r={r} />
+        <Recolhivel id="big3" titulo="Big 3 da semana" resumo={`${r.big3.length} de 3`}><Big3Card r={r} /></Recolhivel>
+        <Recolhivel id="estudos" titulo="Alta Performance"><StudyControlCard /></Recolhivel>
+        <Recolhivel id="mapa" titulo="Mapa do corpo"><section className="painel-destaque p-4"><CorpoMapa pcts={r.pcts} onSelect={(id) => ir({ t: 'area', id })} className="max-w-[470px] mx-auto" /><p className="text-xs text-mute text-center">Execução da rotina na semana. Toque em uma área para abrir.</p></section></Recolhivel>
+        <Recolhivel id="areas" titulo="Áreas da vida" resumo={String(AREAS.length)}><div className="grid grid-cols-2 gap-3">{AREAS.map((a) => { const Icon = a.icon; return <button key={a.id} className="gv-area" onClick={() => ir({ t: 'area', id: a.id })}><Icon size={20} className="text-cyan" /><span>{a.nome}</span><ArrowUpRight size={14} className="text-mute" /></button>; })}</div></Recolhivel>
       </div>
     </div>
-    <section><h2 className="text-lg font-semibold mb-3">Explore suas áreas</h2><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{AREAS.map(a => { const Icon = a.icon; return <button key={a.id} className="gv-area" onClick={() => ir({ t: 'area', id: a.id })}><Icon size={20} className="text-cyan" /><span>{a.nome}</span><ArrowUpRight size={14} className="text-mute" /></button>; })}</div></section>
   </div>;
 }
 export const InicioDesktop = Inicio;

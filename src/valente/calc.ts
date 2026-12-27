@@ -219,6 +219,25 @@ export function aderenciaAlimentar(metricas: Record<string, MetricasDia>, datas:
 export const LIMITE_DIA_MINIMO = 40;
 export const LIMITE_DIA_CHEIO = 70;
 
+export const ESSENCIAIS_PADRAO = ['ritual_manha', 'academia', 'trabalho_manha'];
+export const MAX_ESSENCIAIS = 3;
+
+/** As 3 missões do dia mínimo: as escolhidas que caem no dia, completadas pelas próximas da agenda. */
+export function essenciaisDoDia(date: string, config: Pick<ConfigValente, 'rotina' | 'essenciais'>): string[] {
+  const doDia = missoesDoDia(diaDe(date), config.rotina).map((m) => m.id);
+  const escolhidas = config.essenciais?.length ? config.essenciais : ESSENCIAIS_PADRAO;
+  const base = doDia.filter((id) => escolhidas.includes(id));
+  const total = [...base, ...doDia.filter((id) => !base.includes(id))].slice(0, MAX_ESSENCIAIS);
+  return doDia.filter((id) => total.includes(id));
+}
+
+/** Dia cumprido: as essenciais feitas, ou pelo menos 40% do plano. */
+export function diaCumprido(date: string, config: ConfigValente, logs: Record<string, LogDia>): boolean {
+  if ((execucaoDia(date, logs, config.rotina).pct ?? 0) >= LIMITE_DIA_MINIMO) return true;
+  const ess = essenciaisDoDia(date, config);
+  return ess.length > 0 && ess.every((id) => logs[date]?.feitos.includes(id));
+}
+
 export interface Sequencia {
   dias: number;
   cheios: number;
@@ -232,14 +251,14 @@ export function sequencia(config: ConfigValente, logs: Record<string, LogDia>, h
   let d = hoje;
   const piso = config.ciclo_inicio;
   const hojeEx = execucaoDia(hoje, logs, config.rotina).pct ?? 0;
-  if (hojeEx >= LIMITE_DIA_MINIMO) {
+  if (diaCumprido(hoje, config, logs)) {
     dias++;
     if (hojeEx >= LIMITE_DIA_CHEIO) cheios++; else minimos++;
   }
   d = somaDias(hoje, -1);
   while (d >= piso) {
     const p = execucaoDia(d, logs, config.rotina).pct ?? 0;
-    if (p < LIMITE_DIA_MINIMO) break;
+    if (!diaCumprido(d, config, logs)) break;
     dias++;
     if (p >= LIMITE_DIA_CHEIO) cheios++; else minimos++;
     d = somaDias(d, -1);
@@ -249,8 +268,7 @@ export function sequencia(config: ConfigValente, logs: Record<string, LogDia>, h
   if (d >= piso && dias > 0 && dias < 3) {
     let maior = 0, cur = 0;
     for (let x = piso; x <= hoje; x = somaDias(x, 1)) {
-      const p = execucaoDia(x, logs, config.rotina).pct ?? 0;
-      if (p >= LIMITE_DIA_MINIMO) { cur++; maior = Math.max(maior, cur); } else cur = 0;
+      if (diaCumprido(x, config, logs)) { cur++; maior = Math.max(maior, cur); } else cur = 0;
     }
     emRecuperacao = maior > dias;
   }

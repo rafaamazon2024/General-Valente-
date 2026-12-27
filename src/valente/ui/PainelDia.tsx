@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowUpRight, Check, ChevronDown, Music, Pause, Play } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, Music, Pause, Play, Star } from 'lucide-react';
 import { AREA_POR_ID, COR, missoesDoDia } from '../areas';
-import { DIAS_SEMANA, diaDe, execucaoDia, parseData, semanaDoDia } from '../calc';
+import { DIAS_SEMANA, ESSENCIAIS_PADRAO, MAX_ESSENCIAIS, diaCumprido, diaDe, essenciaisDoDia, execucaoDia, parseData, semanaDoDia } from '../calc';
 import { etapasDaNota } from '../etapas';
 import { embedSpotify } from '../links';
 import { usePlayer } from '../player';
@@ -70,7 +70,7 @@ export function Musica({ chave, rotulo, r, children }: { chave: string; rotulo: 
   );
 }
 
-export function MissaoLinha({ m, r, ir, data }: { m: MissaoComEstado; r: R; ir?: Ir; data?: string }) {
+export function MissaoLinha({ m, r, ir, data, essencial }: { m: MissaoComEstado; r: R; ir?: Ir; data?: string; essencial?: boolean }) {
   const dia = data || r.hoje;
   const editavel = dia === r.hoje;
   const [aberta, setAberta] = useState(false);
@@ -87,13 +87,13 @@ export function MissaoLinha({ m, r, ir, data }: { m: MissaoComEstado; r: R; ir?:
       <div className="flex items-center gap-3 py-3">
         <Quadrado feito={feita} disabled={!editavel} rotulo={`${feita ? 'Reabrir' : 'Concluir'} ${m.titulo}`} onClick={() => mudar(feita ? 'reabrir' : 'concluir')} />
         <button className="flex-1 min-w-0 text-left cursor-pointer" aria-expanded={aberta} onClick={() => setAberta(!aberta)}>
-          <span className={`block text-[15px] leading-tight ${feita ? 'text-mute line-through' : 'text-ink'}`}>{m.titulo}</span>
+          <span className={`block text-[15px] leading-tight ${feita ? 'text-mute line-through' : 'text-ink'}`}>{m.titulo}{essencial && <Star size={13} aria-label="Essencial" className="inline ml-1.5 -mt-0.5" style={{ color: 'var(--color-warn)' }} />}</span>
           <span className="flex items-center gap-2 mt-1 flex-wrap">
             <span className="rotulo" style={{ fontSize: 10 }}>{area.curto}</span>
             {m.inicio && <span className="rotulo num" style={{ fontSize: 10 }}>{m.inicio}</span>}
             {m.duracao ? <span className="rotulo num" style={{ fontSize: 10 }}>{m.duracao} min</span> : null}
             {ids.length > 0 && <span className="rotulo num" style={{ fontSize: 10 }}>{prontas}/{ids.length} etapas</span>}
-            {(editavel || feita) && <span className="rotulo" style={{ fontSize: 10, color: ESTADO_COR[m.estado] }}>{ESTADO_ROTULO[m.estado]}</span>}
+            {(feita || (editavel && m.estado !== 'pendente')) && <span className="rotulo" style={{ fontSize: 10, color: ESTADO_COR[m.estado] }}>{ESTADO_ROTULO[m.estado]}</span>}
           </span>
         </button>
         <ChevronDown size={18} aria-hidden="true" className={`text-mute shrink-0 transition-transform ${aberta ? 'rotate-180' : ''}`} />
@@ -127,22 +127,41 @@ export function MissaoLinha({ m, r, ir, data }: { m: MissaoComEstado; r: R; ir?:
   );
 }
 
-type Filtro = 'todas' | 'pendentes' | 'andamento' | 'concluidas';
-const FILTROS: [Filtro, string][] = [['todas', 'Todas'], ['pendentes', 'Pendentes'], ['andamento', 'Em andamento'], ['concluidas', 'Concluídas']];
+const PERIODOS: [string, (inicio?: string) => boolean][] = [
+  ['Manhã', (h) => Boolean(h && h < '12:00')],
+  ['Tarde', (h) => Boolean(h && h >= '12:00' && h < '18:00')],
+  ['Noite', (h) => Boolean(h && h >= '18:00')],
+  ['Sem horário fixo', (h) => !h],
+];
 
-export function PainelDia({ r, ir }: { r: R; ir: Ir }) {
+function EscolherEssenciais({ r, fechar }: { r: R; fechar: () => void }) {
+  const todas = new Map(DIAS_SEMANA.flatMap(({ dia }) => missoesDoDia(dia, r.config.rotina)).map((m) => [m.id, m]));
+  const [sel, setSel] = useState<string[]>(() => (r.config.essenciais?.length ? r.config.essenciais : ESSENCIAIS_PADRAO).filter((id) => todas.has(id)));
+  return <fieldset className="border border-line rounded-lg p-3 mb-3">
+    <legend className="text-sm px-1">Escolha até {MAX_ESSENCIAIS} essenciais</legend>
+    <p className="text-xs text-mute mb-2">No dia em que uma delas não estiver na agenda, entra a próxima missão no lugar.</p>
+    <div className="grid sm:grid-cols-2 gap-x-4">{[...todas.values()].sort((a, b) => (a.inicio || '99').localeCompare(b.inicio || '99')).map((m) => (
+      <label key={m.id} className="flex items-center gap-2 min-h-10 text-sm"><input type="checkbox" checked={sel.includes(m.id)} disabled={!sel.includes(m.id) && sel.length >= MAX_ESSENCIAIS} onChange={(e) => setSel(e.target.checked ? [...sel, m.id] : sel.filter((x) => x !== m.id))} />{m.titulo}</label>
+    ))}</div>
+    <div className="flex gap-2 mt-3"><button className="gv-primary" disabled={!sel.length} onClick={() => { void r.salvarConfig({ essenciais: sel }); fechar(); }}>Salvar essenciais</button><Botao onClick={fechar}>Cancelar</Botao></div>
+  </fieldset>;
+}
+
+/** Dia inteiro numa lista só. `children` entra depois das missões, apenas no dia de hoje. */
+export function PainelDia({ r, ir, children }: { r: R; ir: Ir; children?: React.ReactNode }) {
   const [data, setData] = useState(r.hoje);
-  const [filtro, setFiltro] = useState<Filtro>('todas');
+  const [escolhendo, setEscolhendo] = useState(false);
   useEffect(() => setData(r.hoje), [r.hoje]);
   const ehHoje = data === r.hoje;
   const missoes: MissaoComEstado[] = missoesDoDia(diaDe(data), r.config.rotina).map((m) => ({ ...m, estado: r.estadoMissao(m.id, data) }));
   const exec = execucaoDia(data, r.logs, r.config.rotina);
-  const ativo = ehHoje ? filtro : 'todas';
-  const lista = missoes.filter((m) => ativo === 'todas'
-    || (ativo === 'pendentes' && (m.estado === 'pendente' || m.estado === 'adiada'))
-    || (ativo === 'andamento' && m.estado === 'iniciada')
-    || (ativo === 'concluidas' && m.estado === 'feita'));
+  const essenciais = essenciaisDoDia(data, r.config);
+  const essFeitas = essenciais.filter((id) => missoes.find((m) => m.id === id)?.estado === 'feita').length;
+  const cumprido = diaCumprido(data, r.config, r.logs);
+  const abertas = missoes.filter((m) => m.estado !== 'feita');
+  const feitas = missoes.filter((m) => m.estado === 'feita');
   const nome = parseData(data).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const linha = (m: MissaoComEstado) => <MissaoLinha key={`${data}-${m.id}`} m={m} r={r} ir={ir} data={data} essencial={essenciais.includes(m.id)} />;
 
   return (
     <section className="painel p-4">
@@ -158,16 +177,23 @@ export function PainelDia({ r, ir }: { r: R; ir: Ir }) {
           );
         })}
       </div>
-      <p className="text-sm text-mute mb-3 num">{nome.charAt(0).toUpperCase() + nome.slice(1)} · {data > r.hoje ? `${missoes.length} missões previstas` : `${exec.feito} de ${exec.planejado} concluídas`}</p>
-      {data <= r.hoje && <Barra pct={exec.pct} alt={5} />}
-      {ehHoje ? (
-        <div className="flex gap-1.5 mt-4 flex-wrap">
-          {FILTROS.map(([k, l]) => <button key={k} aria-pressed={filtro === k} onClick={() => setFiltro(k)} className="rotulo px-2.5 py-2 rounded-sm border cursor-pointer" style={{ borderColor: 'var(--color-line2)', background: filtro === k ? 'var(--color-panel2)' : 'transparent', color: filtro === k ? 'var(--color-cyan)' : undefined }}>{l}</button>)}
-        </div>
-      ) : <p className="text-xs text-mute mt-3">O check fica liberado só no próprio dia. <button className="gv-link" onClick={() => setData(r.hoje)}>Voltar para hoje</button></p>}
-      <div className="mt-2">
-        {lista.length === 0 ? <Vazio>Nenhuma missão {ativo === 'todas' ? 'prevista neste dia' : 'neste filtro'}.</Vazio> : lista.map((m) => <MissaoLinha key={`${data}-${m.id}`} m={m} r={r} ir={ir} data={data} />)}
-      </div>
+      <p className="text-sm text-mute num">{nome.charAt(0).toUpperCase() + nome.slice(1)} · {data > r.hoje ? `${missoes.length} missões previstas` : `${exec.feito} de ${exec.planejado} concluídas`}</p>
+      {data <= r.hoje && <>
+        <div className="mt-2"><Barra pct={exec.pct} alt={5} /></div>
+        <p className="text-sm mt-2 flex items-center gap-1.5 flex-wrap"><Star size={14} aria-hidden="true" style={{ color: 'var(--color-warn)' }} />
+          {cumprido ? <span className="text-ok">Dia cumprido</span> : <span className="num">{essFeitas} de {essenciais.length} essenciais para cumprir o dia</span>}
+          {ehHoje && <button className="gv-link py-1" aria-expanded={escolhendo} onClick={() => setEscolhendo(!escolhendo)}>Trocar</button>}
+        </p>
+      </>}
+      {ehHoje && escolhendo && <EscolherEssenciais r={r} fechar={() => setEscolhendo(false)} />}
+      {!ehHoje && <p className="text-xs text-mute mt-3">O check fica liberado só no próprio dia. <button className="gv-link" onClick={() => setData(r.hoje)}>Voltar para hoje</button></p>}
+      {missoes.length === 0 && <Vazio>Nenhuma missão prevista neste dia.</Vazio>}
+      {PERIODOS.map(([titulo, cabe]) => {
+        const lista = abertas.filter((m) => cabe(m.inicio));
+        return lista.length > 0 && <div key={titulo} className="mt-4"><h3 className="text-sm font-medium text-cyan">{titulo}</h3>{lista.map(linha)}</div>;
+      })}
+      {ehHoje && children && <div className="mt-5">{children}</div>}
+      {feitas.length > 0 && <div className="mt-5"><h3 className="text-sm font-medium text-ok num">Concluídas ({feitas.length})</h3>{feitas.map(linha)}</div>}
       <button className="gv-link mt-3 py-2" onClick={() => ir({ t: 'rotina' })}>Editar agenda semanal →</button>
     </section>
   );
