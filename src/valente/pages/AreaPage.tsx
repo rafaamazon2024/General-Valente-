@@ -16,6 +16,7 @@ import { MissaoLinhaPublica } from '../ui/widgets';
 import { TREINO_SPLIT } from '../../config/treinoSplit';
 import { useTreinoHoje } from '../../hooks/useTreinoHoje';
 import { useExercicios } from '../../hooks/useExercicios';
+import { PlanilhasDaArea } from '../ui/PlanilhaDados';
 import { AreaRecords } from './Workspace';
 import BibliotecaExercicios from '../../components/dynamic/BibliotecaExercicios';
 
@@ -549,6 +550,7 @@ export default function AreaPage({ id, ir, foco }: { id: AreaId; ir: Ir; foco?: 
       </section>
 
       {id==='leitura'&&<StudyControlCard mode="study"/>}{id==='comunicacao'&&<StudyControlCard mode="communication"/>}{id==='memorizacao'&&<StudyControlCard mode="review"/>}
+      <PlanilhasDaArea area={id} r={r} />
       <AreaRecords area={id} />
       <div className="grid gap-4 lg:grid-cols-2 items-start">
         <div className="space-y-4 min-w-0">

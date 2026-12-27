@@ -1,21 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Bell, User, Target, Clock, Loader2 } from 'lucide-react';
+import { Save, User, Target, Clock, Loader2 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { db, doc, getDoc, setDoc } from '../firebase';
-import { useFcm } from '../hooks/useFcm';
 import InitialPlanImporter from './InitialPlanImporter';
 
 export default function Settings() {
   const { user } = useAuth();
-  const { requestAndSave, revoke } = useFcm();
   const [settings, setSettings] = useState<any>({
     displayName: '',
     phrase: '',
     start_date: '',
     supreme_goal: '',
     email: '',
-    alert_time: '09:00',
-    alerts_enabled: false,
     priorities: [],
     alarms: []
   });
@@ -53,7 +49,10 @@ export default function Settings() {
     setSaving(true);
     try {
       await setDoc(doc(db, 'users', user.uid), {
-        ...settings,
+        displayName: settings.displayName,
+        phrase: settings.phrase,
+        start_date: settings.start_date,
+        supreme_goal: settings.supreme_goal,
         updated_at: new Date().toISOString()
       }, { merge: true });
       alert('Configurações salvas com sucesso!');
@@ -69,7 +68,7 @@ export default function Settings() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap gap-3 justify-between items-center">
         <h2 className="text-2xl font-bold text-[#14120d] tracking-tight">Configurações do Sistema</h2>
         <button
           onClick={handleSave}
@@ -77,22 +76,22 @@ export default function Settings() {
           className="flex items-center gap-2 px-6 py-2 bg-[#d97706] text-white font-bold rounded-xl hover:bg-[#c2680a] transition-all disabled:opacity-50"
         >
           <Save size={18} />
-          {saving ? 'SALVANDO...' : 'SALVAR_ALTERAÇÕES'}
+          {saving ? 'Salvando…' : 'Salvar'}
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8 [&>*]:min-w-0">
         <InitialPlanImporter />
         {/* Perfil */}
-        <section className="bg-white/50 backdrop-blur-xl border border-black/10 p-8 rounded-3xl space-y-6">
+        <section className="bg-white/50 backdrop-blur-xl border border-black/10 p-4 sm:p-8 rounded-3xl space-y-6">
           <div className="flex items-center gap-3 text-[#d97706] mb-2">
             <User size={20} />
-            <h3 className="font-mono text-xs font-bold uppercase tracking-widest">Perfil_Do_Usuário</h3>
+            <h3 className="font-mono text-xs font-bold uppercase tracking-widest">Perfil Do Usuário</h3>
           </div>
 
           <div className="space-y-4">
             <div>
-              <label className="block text-[14px] font-mono text-gray-500 uppercase tracking-widest mb-2">Nome_De_Guerra</label>
+              <label className="block text-[14px] font-mono text-gray-500 uppercase tracking-widest mb-2">Nome De Guerra</label>
               <input
                 type="text"
                 value={settings.displayName}
@@ -101,7 +100,7 @@ export default function Settings() {
               />
             </div>
             <div>
-              <label className="block text-[14px] font-mono text-gray-500 uppercase tracking-widest mb-2">Frase_De_Efeito</label>
+              <label className="block text-[14px] font-mono text-gray-500 uppercase tracking-widest mb-2">Frase De Efeito</label>
               <input
                 type="text"
                 value={settings.phrase}
@@ -110,7 +109,7 @@ export default function Settings() {
               />
             </div>
             <div>
-              <label className="block text-[14px] font-mono text-gray-500 uppercase tracking-widest mb-2">Data_De_Início_Da_Transformação</label>
+              <label className="block text-[14px] font-mono text-gray-500 uppercase tracking-widest mb-2">Data De Início Da Transformação</label>
               <input
                 type="date"
                 value={settings.start_date}
@@ -121,58 +120,11 @@ export default function Settings() {
           </div>
         </section>
 
-        {/* Notificações */}
-        <section className="bg-white/50 backdrop-blur-xl border border-black/10 p-8 rounded-3xl space-y-6">
-          <div className="flex items-center gap-3 text-[#0e7490] mb-2">
-            <Bell size={20} />
-            <h3 className="font-mono text-xs font-bold uppercase tracking-widest">Alertas_E_Sincronização</h3>
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-4 bg-black/5 rounded-xl border border-black/5">
-              <span className="text-sm text-gray-700">Ativar Notificações do Sistema</span>
-              <button
-                onClick={async () => {
-                  const enabling = !settings.alerts_enabled;
-                  setSettings({ ...settings, alerts_enabled: enabling });
-                  if (enabling) {
-                    const granted = await requestAndSave();
-                    if (!granted) setSettings((prev: any) => ({ ...prev, alerts_enabled: false }));
-                  } else {
-                    await revoke();
-                  }
-                }}
-                className={`w-12 h-6 rounded-full transition-all relative ${settings.alerts_enabled ? 'bg-[#d97706]' : 'bg-black/10'}`}
-              >
-                <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${settings.alerts_enabled ? 'left-7' : 'left-1'}`} />
-              </button>
-            </div>
-            <div>
-              <label className="block text-[14px] font-mono text-gray-500 uppercase tracking-widest mb-2">Horário_Padrão_De_Alerta</label>
-              <input
-                type="time"
-                value={settings.alert_time}
-                onChange={e => setSettings({ ...settings, alert_time: e.target.value })}
-                className="w-full bg-black/5 border border-black/10 rounded-xl px-4 py-3 text-[#14120d] focus:border-[#0e7490] outline-none transition-all"
-              />
-            </div>
-            <div>
-              <label className="block text-[14px] font-mono text-gray-500 uppercase tracking-widest mb-2">Email_De_Recuperação</label>
-              <input
-                type="email"
-                value={settings.email}
-                onChange={e => setSettings({ ...settings, email: e.target.value })}
-                className="w-full bg-black/5 border border-black/10 rounded-xl px-4 py-3 text-[#14120d] focus:border-[#0e7490] outline-none transition-all"
-              />
-            </div>
-          </div>
-        </section>
-
         {/* Meta Suprema */}
-        <section className="col-span-full bg-white/50 backdrop-blur-xl border border-black/10 p-8 rounded-3xl space-y-6">
+        <section className="col-span-full bg-white/50 backdrop-blur-xl border border-black/10 p-4 sm:p-8 rounded-3xl space-y-6">
           <div className="flex items-center gap-3 text-amber-600 mb-2">
             <Target size={20} />
-            <h3 className="font-mono text-xs font-bold uppercase tracking-widest">Meta_Suprema_2026</h3>
+            <h3 className="font-mono text-xs font-bold uppercase tracking-widest">Meta Suprema 2026</h3>
           </div>
           <textarea
             value={settings.supreme_goal}
@@ -184,10 +136,10 @@ export default function Settings() {
         </section>
 
         {/* Alarms */}
-        <section className="col-span-full bg-white/50 backdrop-blur-xl border border-black/10 p-8 rounded-3xl space-y-6">
+        <section className="col-span-full bg-white/50 backdrop-blur-xl border border-black/10 p-4 sm:p-8 rounded-3xl space-y-6">
           <div className="flex items-center gap-3 text-purple-600 mb-2">
             <Clock size={20} />
-            <h3 className="font-mono text-xs font-bold uppercase tracking-widest">Rotina_De_Alarmes</h3>
+            <h3 className="font-mono text-xs font-bold uppercase tracking-widest">Rotina De Alarmes</h3>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {settings.alarms.map((alarm: any, idx: number) => (

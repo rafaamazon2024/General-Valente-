@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BarChart3, CalendarRange, Home, LayoutGrid, Repeat, Target, BookOpen, Sparkles, User as UserIcon } from 'lucide-react';
+import { ArrowUpRight, BarChart3, CalendarDays, CalendarRange, Home, LayoutGrid, Menu, Repeat, Target, BookOpen, Sparkles, User as UserIcon } from 'lucide-react';
 import { StudyBridgeProvider } from './integration/StudyBridgeProvider';
 import { WorkspaceProvider } from './valente/workspace';
 import { AssistantPage, LibraryPage } from './valente/pages/Workspace';
@@ -10,6 +10,7 @@ import Login from './pages/Login';
 import { useAuth } from './components/AuthContext';
 import { db, doc, onSnapshot } from './firebase';
 import { PlayerProvider } from './valente/player';
+import { useFcm } from './hooks/useFcm';
 import { ValenteProvider, useValente } from './valente/store';
 import { rotaKey, type Ir, type Rota } from './valente/nav';
 import { CapaceteImg, Logo } from './valente/ui/Capacete';
@@ -32,7 +33,7 @@ export function useDesktop(): boolean {
   return d;
 }
 
-export function Pagina({ rota, ir, desktop }: { rota: Rota; ir: Ir; desktop: boolean }) {
+export function Pagina({ rota, ir, desktop, fcm }: { rota: Rota; ir: Ir; desktop: boolean; fcm: ReturnType<typeof useFcm> }) {
   switch (rota.t) {
     case 'inicio': return desktop ? <InicioDesktop ir={ir} /> : <InicioMobile ir={ir} />;
     case 'biblioteca': return <LibraryPage />;
@@ -41,11 +42,12 @@ export function Pagina({ rota, ir, desktop }: { rota: Rota; ir: Ir; desktop: boo
     case 'ciclo': return <CicloPagina ir={ir} />;
     case 'general': return <GeneralPagina ir={ir} />;
     case 'habitos': return <HabitosPagina />;
-    case 'perfil': return <PerfilPagina />;
+    case 'perfil': return <PerfilPagina fcm={fcm} />;
     case 'areas': return <AreasPagina ir={ir} />;
     case 'big3': return <Big3Pagina />;
     case 'relatorios': return <RelatoriosPagina ir={ir} />;
     case 'revisao': return <RevisaoPagina ir={ir} />;
+    case 'mais': return <MaisPagina ir={ir} />;
     case 'area': return <AreaPage id={rota.id} foco={rota.foco} ir={ir} />;
   }
 }
@@ -55,15 +57,17 @@ function itemAtivo(rota: Rota, desktop: boolean): string {
   if (rota.t === 'area') return 'areas';
   if (rota.t === 'revisao') return 'ciclo';
   if (rota.t === 'general' && desktop) return 'relatorios';
+  // No celular, o que não cabe na barra fica dentro de Mais.
+  if (!desktop && !MENU_MOBILE.some((m) => m.t === rota.t)) return 'mais';
   return rota.t;
 }
 
-const MENU_MOBILE: { t: Rota['t']; label: string; icon?: React.ComponentType<{ size?: number }> }[] = [
+const MENU_MOBILE: { t: Rota['t']; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
   { t: 'inicio', label: 'Hoje', icon: Home },
+  { t: 'rotina', label: 'Agenda', icon: CalendarDays },
+  { t: 'ciclo', label: 'Semanas', icon: CalendarRange },
   { t: 'areas', label: 'Áreas', icon: LayoutGrid },
-  { t: 'ciclo', label: '12 semanas', icon: CalendarRange },
-  { t: 'biblioteca', label: 'Diário', icon: BookOpen },
-  { t: 'assistente', label: 'Assistente', icon: Sparkles },
+  { t: 'mais', label: 'Mais', icon: Menu },
 ];
 
 const MENU_DESKTOP: { t: Rota['t']; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
@@ -72,17 +76,31 @@ const MENU_DESKTOP: { t: Rota['t']; label: string; icon: React.ComponentType<{ s
   { t: 'areas', label: 'Áreas da Vida', icon: LayoutGrid },
   { t: 'biblioteca', label: 'Diário e arquivos', icon: BookOpen },
   { t: 'assistente', label: 'Assistente IA', icon: Sparkles },
-  { t: 'rotina', label: 'Agenda semanal', icon: CalendarRange },
+  { t: 'rotina', label: 'Agenda semanal', icon: CalendarDays },
   { t: 'habitos', label: 'Hábitos', icon: Repeat },
   { t: 'big3', label: 'Big 3', icon: Target },
   { t: 'relatorios', label: 'Relatórios', icon: BarChart3 },
   { t: 'perfil', label: 'Perfil', icon: UserIcon },
 ];
 
+function MaisPagina({ ir }: { ir: Ir }) {
+  const { user } = useAuth();
+  return <div className="gv-page space-y-5">
+    <h1 className="text-2xl font-semibold">Mais</h1>
+    <nav aria-label="Outras telas" className="grid gap-3">
+      {MENU_DESKTOP.filter((m) => !MENU_MOBILE.some((x) => x.t === m.t)).map(({ t, label, icon: Icon }) => (
+        <button key={t} className="gv-quick" onClick={() => ir({ t } as Rota)}><Icon size={20} /><span><strong>{label}</strong></span><ArrowUpRight size={16} /></button>
+      ))}
+    </nav>
+    <div className="flex items-center justify-between gap-3"><span className="text-sm text-mute truncate">{user?.email}</span><TemaToggle /></div>
+  </div>;
+}
+
 function Casca() {
   const { user } = useAuth();
   const { carregando, erro } = useValente();
   const desktop = useDesktop();
+  const fcm = useFcm();
   const [rota, setRota] = useState<Rota>({ t: 'inicio' });
   const [bloqueado, setBloqueado] = useState(() => localStorage.getItem('isLocked') === 'true');
   const [settings, setSettings] = useState<any>(null);
@@ -171,12 +189,12 @@ function Casca() {
         </aside>
       )}
 
-      <main className="flex-1 min-w-0" style={{ paddingBottom: desktop ? 0 : 76 }}>
+      <main className="flex-1 min-w-0" style={{ paddingBottom: desktop ? 0 : 'calc(76px + env(safe-area-inset-bottom, 0px))' }}>
         {erro && <p role="alert" className="m-4 p-3 border border-bad rounded-lg text-bad text-sm">{erro}</p>}
-        {!desktop && <div className="flex justify-between items-center px-4 py-3 border-b border-line"><Logo size={28} /><button className="gv-link" onClick={() => ir({ t: 'perfil' })}>Perfil e ajustes</button></div>}
+        {!desktop && <div className="flex justify-between items-center px-4 py-3 border-b border-line"><Logo size={28} /><button aria-label="Perfil e ajustes" className="w-11 h-11 -mr-2 flex items-center justify-center text-mute cursor-pointer" onClick={() => ir({ t: 'perfil' })}><UserIcon size={20} /></button></div>}
         <AnimatePresence mode="wait">
           <motion.div key={rotaKey(rota)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
-            <Pagina rota={rota} ir={ir} desktop={desktop} />
+            <Pagina rota={rota} ir={ir} desktop={desktop} fcm={fcm} />
           </motion.div>
         </AnimatePresence>
       </main>
@@ -187,16 +205,6 @@ function Casca() {
             const on = ativo === m.t;
             const Icon = m.icon;
             const cor = on ? 'var(--color-cyan)' : 'var(--color-mute)';
-            if (!Icon) {
-              return (
-                <button key={m.t} onClick={() => ir({ t: m.t } as Rota)} className="flex flex-col items-center justify-end pb-2 cursor-pointer relative" aria-label="General">
-                  <span className="absolute -top-7 w-16 h-16 rounded-full flex items-center justify-center bg-panel" style={{ border: `2px solid ${on ? 'var(--color-cyan)' : 'var(--color-line2)'}`, boxShadow: on ? '0 0 20px color-mix(in srgb, var(--color-cyan) 40%, transparent)' : 'none' }}>
-                    <CapaceteImg altura={42} />
-                  </span>
-                  <span className="rotulo mt-7" style={{ fontSize: 10, color: cor }}>{m.label}</span>
-                </button>
-              );
-            }
             return (
               <button key={m.t} onClick={() => ir({ t: m.t } as Rota)} className="flex flex-col items-center justify-center gap-1 py-2.5 cursor-pointer" style={{ color: cor }}>
                 <Icon size={20} />

@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowUpRight, Plus, Table2, Trash2 } from 'lucide-react';
 import { DIAS_CICLO, parseData, somaDias } from '../calc';
-import { linkSeguro } from '../links';
+import { AREAS } from '../areas';
+import { idDaPlanilha, linkSeguro } from '../links';
 import type { Ir } from '../nav';
 import type { useResumo } from '../useResumo';
+import { PlanilhaDados } from './PlanilhaDados';
 import { Barra, Botao, Pct, Titulo } from './kit';
 
 type R = ReturnType<typeof useResumo>;
@@ -16,13 +18,15 @@ export function CicloCard({ r, ir }: { r: R; ir: Ir }) {
   const [titulo, setTitulo] = useState('');
   const [url, setUrl] = useState('');
   const [todos, setTodos] = useState(false);
+  const [area, setArea] = useState('');
+  const [vendo, setVendo] = useState('');
   const [erro, setErro] = useState('');
   const adicionar = (e: FormEvent) => {
     e.preventDefault();
     const seguro = linkSeguro(url);
     if (!seguro) { setErro('Cole um link completo, começando com https://'); return; }
-    void r.salvarConfig({ planilhas: [...planilhas, { id: crypto.randomUUID(), titulo: titulo.trim(), url: seguro, ciclo: todos ? 'todos' : inicio }] });
-    setTitulo(''); setUrl(''); setTodos(false); setErro(''); setAberto(false);
+    void r.salvarConfig({ planilhas: [...planilhas, { id: crypto.randomUUID(), titulo: titulo.trim(), url: seguro, ciclo: todos ? 'todos' : inicio, area }] });
+    setTitulo(''); setUrl(''); setTodos(false); setArea(''); setErro(''); setAberto(false);
   };
   return (
     <section className="painel-destaque p-4">
@@ -32,13 +36,16 @@ export function CicloCard({ r, ir }: { r: R; ir: Ir }) {
       <div className="flex items-center justify-between gap-3 mt-4"><h3 className="text-sm font-medium">Planilhas do ciclo</h3><Botao onClick={() => { setAberto(!aberto); setErro(''); }}><Plus size={12} className="inline mr-1" />Planilha</Botao></div>
       {!visiveis.length && !aberto && <p className="text-sm text-mute mt-2">Adicione os links das suas tabelas para abrir daqui.</p>}
       {visiveis.length > 0 && <ul className="mt-2 divide-y divide-line">{visiveis.map((p) => (
-        <li key={p.id} className="flex items-center gap-2">
+        <li key={p.id}><div className="flex items-center gap-2">
           <a href={linkSeguro(p.url) || undefined} target="_blank" rel="noopener noreferrer" className="flex-1 min-w-0 min-h-11 flex items-center gap-2 text-sm text-cyan"><Table2 size={16} className="shrink-0" /><span className="truncate">{p.titulo}</span><ArrowUpRight size={13} className="shrink-0" /></a>
-          <button aria-label={`Remover planilha ${p.titulo}`} onClick={() => void r.salvarConfig({ planilhas: planilhas.filter((x) => x.id !== p.id) })} className="w-10 h-10 flex items-center justify-center text-mute hover:text-bad cursor-pointer"><Trash2 size={15} /></button>
+          {idDaPlanilha(p.url) && <button aria-expanded={vendo === p.id} aria-label={`Ver dados de ${p.titulo}`} onClick={() => setVendo(vendo === p.id ? '' : p.id)} className="min-h-9 px-3 rounded-full border border-line2 text-xs cursor-pointer shrink-0">{vendo === p.id ? 'Fechar' : 'Ver dados'}</button>}
+          <button aria-label={`Remover planilha ${p.titulo}`} onClick={() => void r.salvarConfig({ planilhas: planilhas.filter((x) => x.id !== p.id) })} className="w-10 h-10 flex items-center justify-center text-mute hover:text-bad cursor-pointer"><Trash2 size={15} /></button></div>
+          {vendo === p.id && <PlanilhaDados p={p} r={r} />}
         </li>))}</ul>}
       {aberto && <form onSubmit={adicionar} className="mt-3 space-y-3">
         <label className="block">Nome<input required maxLength={80} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex.: Controle de treinos" /></label>
         <label className="block">Link da planilha<input required type="text" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/..." /></label>
+        <label className="block">Mostrar também na área<select value={area} onChange={(e) => setArea(e.target.value)}><option value="">Nenhuma</option>{AREAS.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}</select></label>
         <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} />Mostrar em todos os ciclos</label>
         {erro && <p role="alert" className="text-sm text-bad">{erro}</p>}
         <button className="gv-primary">Salvar planilha</button>

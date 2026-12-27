@@ -16,6 +16,7 @@ export function StudyBridgeProvider({children}:{children:ReactNode}){
   const {user}=useAuth();const {entries,loading,error}=useWorkspace();
   const [message,setMessage]=useState('');
   const session=useRef<{nonce:string;child:Window;mode:StudyMode}|null>(null);
+  const linked=useRef('');
   const existing=useRef(new Set<string>());
   const inFlight=useRef(new Map<string,Promise<void>>());
   const uid=user?.uid;
@@ -38,13 +39,23 @@ export function StudyBridgeProvider({children}:{children:ReactNode}){
       .then(()=>{existing.current.add(id)}).finally(()=>{inFlight.current.delete(id)});
     inFlight.current.set(id,promise);await promise;
   }
+  // Entrega uma vez por aparelho a chave de envio automático. Sem servidor configurado, a ponte normal continua.
+  async function sendLink(link:{nonce:string;child:Window}){
+    if(linked.current===link.nonce)return;linked.current=link.nonce;
+    try{
+      const token=await auth.currentUser?.getIdToken();if(!token)return;
+      const res=await fetch('/api/study-link',{method:'POST',headers:{Authorization:'Bearer '+token}});
+      const body=res.ok?await res.json():null;
+      if(body?.chave&&session.current?.nonce===link.nonce)link.child.postMessage({type:'GV_LINK',session:link.nonce,key:body.chave},STUDY_ORIGIN);
+    }catch{/* tenta de novo na próxima abertura */}
+  }
   const saveRef=useRef(save);saveRef.current=save;
   useEffect(()=>{
     if(!uid)return;
     const listen=(e:MessageEvent)=>{
       const link=session.current,d=e.data;
       if(!link||!trustedBridgeMessage(e,STUDY_ORIGIN,link.child,link.nonce))return;
-      if(d.type==='AP_READY'){link.child.postMessage({type:'GV_SESSION',session:link.nonce,mode:link.mode},STUDY_ORIGIN);setMessage('Alta Performance conectado. Aguardando indicadores.');return;}
+      if(d.type==='AP_READY'){link.child.postMessage({type:'GV_SESSION',session:link.nonce,mode:link.mode},STUDY_ORIGIN);setMessage('Alta Performance conectado. Aguardando indicadores.');if(d.needsLink===true)void sendLink(link);return;}
       if(d.type==='AP_SUMMARY'&&typeof d.fingerprint==='string'&&/^[a-f0-9]{64}$/.test(d.fingerprint)){
         void saveRef.current(d.summary,d.fingerprint).then(()=>{
           if(session.current===link){link.child.postMessage({type:'GV_ACK',session:link.nonce,fingerprint:d.fingerprint},STUDY_ORIGIN);setMessage('Resumo salvo na sua conta. Nenhum registro anterior foi substituído.');}

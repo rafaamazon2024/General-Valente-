@@ -13,6 +13,7 @@ export type Rota =
   | { t: 'biblioteca' }
   | { t: 'assistente' }
   | { t: 'rotina' }
+  | { t: 'mais' }
   | { t: 'area'; id: AreaId; /** Rola até a prática do dia. */ foco?: boolean };
 
 export type Ir = (r: Rota) => void;

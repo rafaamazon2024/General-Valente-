@@ -1,49 +1,30 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getFirestore } from 'firebase-admin/firestore';
-import { getAdminApp } from './_lib/admin.js';
-import { getManausDateString } from './_lib/dates.js';
-import { getPendingRecords, applyOutcome } from './_lib/outcome.js';
+import { ROTINA, type BlocoRotina } from '../src/config/rotinaSeed.js';
+import { ehAgendador } from './_lib/auth.js';
+import { getDb } from './_lib/db.js';
+import { agoraEmManaus, fechamentoDoDia } from './_lib/lembretes.js';
 import { sendPushToUser } from './_lib/notifications.js';
 
-// Disparada pelo Vercel Cron (ver vercel.json) às 22:00 America/Manaus (02:00 UTC).
+// Fechamento do dia. Vercel Cron às 22:00 America/Manaus (02:00 UTC). Só avisa: não altera nenhum registro.
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authHeader = req.headers.authorization;
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return res.status(401).json({ error: 'unauthorized' });
+  if (!ehAgendador(req)) return res.status(401).json({ error: 'unauthorized' });
+  const db = getDb();
+  const { data, dia } = agoraEmManaus();
+  const usuarios = await db.collection('users').where('alerts_enabled', '==', true).get();
+  let enviados = 0, falhas = 0;
+  for (const u of usuarios.docs) {
+    const tokens: string[] = u.data().fcmTokens || [];
+    if (!tokens.length) continue;
+    try {
+      const salvos = (await db.doc(`rotina_config/${u.id}`).get()).data()?.blocos;
+      const blocos: BlocoRotina[] = Array.isArray(salvos) ? salvos : ROTINA;
+      const feitos: string[] = (await db.doc(`rotina_logs/${u.id}_${data}`).get()).data()?.blocos_feitos || [];
+      const { total, feitas, faltam } = fechamentoDoDia(blocos, dia, feitos);
+      const body = faltam.length
+        ? `Falta: ${faltam.slice(0, 3).join(', ')}${faltam.length > 3 ? ` e mais ${faltam.length - 3}` : ''}.`
+        : 'Todas as missões do dia foram concluídas.';
+      enviados += await sendPushToUser(u.id, tokens, { title: `Fechamento do dia: ${feitas} de ${total}`, body, tag: 'fechamento' });
+    } catch (e) { falhas++; console.error('Fechamento falhou:', e); }
   }
-
-  const db = getFirestore(getAdminApp());
-  const today = getManausDateString();
-
-  const usersSnap = await db.collection('users').get();
-
-  let autoCompleted = 0;
-  let pushed = 0;
-
-  for (const userDoc of usersSnap.docs) {
-    const uid = userDoc.id;
-    const user = userDoc.data();
-    if (user.alerts_enabled === false) continue;
-
-    const pending = await getPendingRecords(uid, today);
-    const tokens: string[] = user.fcmTokens || [];
-
-    if (pending.length === 0) {
-      await applyOutcome(uid, today, 'sim');
-      autoCompleted++;
-      await sendPushToUser(uid, tokens, { title: 'Dia concluído! 🎯', body: 'Você já cumpriu tudo hoje.' });
-      if (tokens.length) pushed++;
-      continue;
-    }
-
-    await db.doc(`daily_checkins/${uid}_${today}`).set({ uid, date: today, status: 'pending' }, { merge: true });
-
-    await sendPushToUser(uid, tokens, {
-      title: 'Você concluiu tudo hoje?',
-      body: `Você tem ${pending.length} pendência(s) hoje. Toque para responder SIM ou NÃO.`,
-    });
-    if (tokens.length) pushed++;
-  }
-
-  return res.status(200).json({ usersChecked: usersSnap.docs.length, autoCompleted, pushed });
+  return res.status(falhas ? 500 : 200).json({ enviados, falhas });
 }

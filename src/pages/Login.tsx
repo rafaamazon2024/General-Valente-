@@ -4,6 +4,16 @@ import { useAuth } from '../components/AuthContext';
 import { CapaceteImg } from '../valente/ui/Capacete';
 import TemaToggle from '../valente/ui/TemaToggle';
 
+const Campo = ({ label, icon: Icon, ...props }: { label: string; icon: React.ComponentType<{ size?: number; className?: string }> } & React.InputHTMLAttributes<HTMLInputElement>) => (
+  <label className="block">
+    <span className="rotulo">{label}</span>
+    <span className="relative block mt-1">
+      <Icon size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-mute" />
+      <input {...props} style={{ paddingLeft: 38 }} />
+    </span>
+  </label>
+);
+
 export default function Login() {
   const { login, loginWithEmail, registerWithEmail, isMobile } = useAuth();
   const [mode, setMode] = useState<'initial' | 'login' | 'register'>('initial');
@@ -14,6 +24,15 @@ export default function Login() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isIframe = window.self !== window.top;
+
+  const entrarComGoogle = async () => {
+    setError(null);
+    try { await login(); }
+    catch (err: any) {
+      if (err.code === 'auth/unauthorized-domain') setError('O login com Google ainda não está liberado neste endereço. Entre com e-mail.');
+      else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') setError('O login com Google não abriu. Tente de novo ou entre com e-mail.');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,16 +50,6 @@ export default function Login() {
       setIsSubmitting(false);
     }
   };
-
-  const Campo = ({ label, icon: Icon, ...props }: { label: string; icon: React.ComponentType<{ size?: number; className?: string }> } & React.InputHTMLAttributes<HTMLInputElement>) => (
-    <label className="block">
-      <span className="rotulo">{label}</span>
-      <span className="relative block mt-1">
-        <Icon size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-mute" />
-        <input {...props} style={{ paddingLeft: 38 }} />
-      </span>
-    </label>
-  );
 
   return (
     <div className="min-h-screen bg-bg text-ink flex items-center justify-center p-6 relative overflow-hidden">
@@ -60,7 +69,7 @@ export default function Login() {
           {mode === 'initial' ? (
             <div className="space-y-3">
               <button
-                onClick={login}
+                onClick={entrarComGoogle}
                 className="w-full flex items-center justify-center gap-2 py-3 rounded-sm bg-cyan font-semibold cursor-pointer hover:brightness-110 transition rotulo"
                 style={{ color: 'var(--color-on-accent)' }}
               >
@@ -75,6 +84,7 @@ export default function Login() {
               <button onClick={() => setMode('register')} className="w-full py-2 rotulo hover:text-cyan cursor-pointer transition-colors">
                 Não tem conta? Crie agora
               </button>
+              {error && <p role="alert" className="text-sm text-bad">{error}</p>}
             </div>
           ) : (
             <div>

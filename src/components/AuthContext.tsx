@@ -90,7 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (error.code === 'auth/popup-blocked') {
         // Fallback to redirect if popup is blocked
         await signInWithRedirect(auth, googleProvider);
-      }
+      } else throw error;
     }
   };
 

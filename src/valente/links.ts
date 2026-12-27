@@ -25,6 +25,19 @@ export interface Planilha {
   url: string;
   /** Início do ciclo a que pertence, ou 'todos'. */
   ciclo: string;
+  /** Área onde os dados também aparecem. */
+  area?: string;
+  /** Aba lida do Google Sheets; vazio = primeira. */
+  aba?: string;
+}
+
+/** Id de uma planilha do Google Sheets, ou null para outros links. */
+export function idDaPlanilha(link: string): string | null {
+  try {
+    const url = new URL(link.trim());
+    if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com') return null;
+    return url.pathname.match(/^\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,})(?:\/|$)/)?.[1] || null;
+  } catch { return null; }
 }
 
 export function linkSeguro(link: string): string | null {

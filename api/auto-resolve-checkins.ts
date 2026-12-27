@@ -3,12 +3,13 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getAdminApp } from './_lib/admin.js';
 import { getManausDateString } from './_lib/dates.js';
 import { applyOutcome } from './_lib/outcome.js';
+import { ehAgendador } from './_lib/auth.js';
 
-// Disparada pelo Vercel Cron (ver vercel.json) às 23:59 America/Manaus (03:59 UTC do dia seguinte).
+// DESLIGADA: saiu do vercel.json porque zera pontos e sequência com base nas áreas antigas do app.
+// Rodava às 23:59 America/Manaus (03:59 UTC do dia seguinte).
 // getManausDateString() já resolve corretamente o dia calendário de Manaus nesse horário.
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authHeader = req.headers.authorization;
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!ehAgendador(req)) {
     return res.status(401).json({ error: 'unauthorized' });
   }
 

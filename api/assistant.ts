@@ -11,7 +11,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST para consultar o assistente.' });
   const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
   if (!token) return res.status(401).json({ error: 'Entre na sua conta para consultar o assistente.' });
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 || !process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL) {
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 || !process.env.GEMINI_API_KEY) {
     return res.status(503).json({ error: 'A IA ainda não está configurada no servidor. Seus registros continuam disponíveis. Configure Gemini e a autenticação Firebase na Vercel.' });
   }
   let uid: string;
@@ -37,7 +37,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!allowed) return res.status(429).json({ error: 'Você atingiu o limite de 20 consultas nesta hora. Tente novamente na próxima hora.' });
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const result = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL,
+      model: process.env.GEMINI_MODEL || 'gemini-flash-latest',
       contents: JSON.stringify({ pergunta: prompt, dadosFornecidosPeloUsuario: context || null }),
       config: {
         httpOptions: { timeout: 35000 }, maxOutputTokens: 1600,
@@ -46,7 +46,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
     if (!result.text) return res.status(502).json({ error: 'A IA não retornou uma resposta. Tente reformular sua pergunta.' });
     return res.status(200).json({ answer: result.text });
-  } catch {
+  } catch (e: any) {
+    console.error('Assistente falhou:', e?.status || e?.code || e?.name);
     return res.status(502).json({ error: 'O serviço de IA está indisponível. Tente novamente em alguns minutos.' });
   }
 }

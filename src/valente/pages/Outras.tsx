@@ -11,6 +11,8 @@ import { Barra, Botao, Pct, Selo, Titulo, Vazio } from '../ui/kit';
 import {
   AlertaCard, Big3Card, DiagnosticoCard, EvolucaoAreas, EvolucaoSemanal, MissaoLinhaPublica, dataCurta,
 } from '../ui/widgets';
+import { Avisos } from '../ui/Avisos';
+import type { useFcm } from '../../hooks/useFcm';
 import Settings from '../../components/Settings';
 import { useAuth } from '../../components/AuthContext';
 import TemaToggle from '../ui/TemaToggle';
@@ -382,7 +384,7 @@ export function GeneralPagina({ ir }: { ir: Ir }) {
 
 // ---------- Perfil ----------
 
-export function PerfilPagina() {
+export function PerfilPagina({ fcm }: { fcm: ReturnType<typeof useFcm> }) {
   const r = useResumo();
   const { user, logout } = useAuth();
   const [data, setData] = useState(r.config.ciclo_inicio);
@@ -406,13 +408,21 @@ export function PerfilPagina() {
         <p className="text-xs text-mute mt-2">Use uma segunda-feira. O ciclo renova sozinho a cada 12 semanas; mude aqui só para recomeçar em outra data. Nada do histórico é apagado.</p>
       </section>
 
+      <Avisos fcm={fcm} />
+
+      <section className="painel p-4">
+        <Titulo>Planilhas do Google</Titulo>
+        <p className="text-sm text-mute">Código da sua conta, usado para liberar a leitura das planilhas na Vercel:</p>
+        <code className="block mt-2 text-sm break-all select-all">{user?.uid}</code>
+      </section>
+
       <section className="painel p-4">
         <Titulo>Aparência</Titulo>
         <TemaToggle rotulo />
       </section>
 
       <section className="painel p-4">
-        <Titulo>Notificações e configurações</Titulo>
+        <Titulo>Configurações</Titulo>
         <div className="legado-claro"><Settings /></div>
       </section>
 

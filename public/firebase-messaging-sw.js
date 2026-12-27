@@ -12,40 +12,23 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
+// O servidor manda só "data"; quem desenha o aviso é este arquivo.
 messaging.onBackgroundMessage((payload) => {
-  const { title, body } = payload.notification || {};
-  const action = payload.data?.action;
-
-  self.registration.showNotification(title || 'RAFAEL_OS', {
+  const { title, body, tag } = payload.data || {};
+  return self.registration.showNotification(title || 'General Valente', {
     body: body || '',
-    icon: '/vite.svg',
-    data: { action },
-    actions: action
-      ? [
-          { action: 'sim', title: 'SIM' },
-          { action: 'nao', title: 'NÃO' },
-        ]
-      : [],
+    icon: '/img/icone-192.png',
+    badge: '/img/badge.png',
+    tag: tag || 'general-valente',
   });
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-
-  let targetUrl = '/';
-  if (event.action === 'sim' || event.action === 'nao') {
-    targetUrl = `/?action=${event.action}`;
-  }
-
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if ('focus' in client) {
-          client.navigate(targetUrl);
-          return client.focus();
-        }
-      }
-      return self.clients.openWindow(targetUrl);
+      const aberto = clients.find((c) => new URL(c.url).origin === self.location.origin);
+      return aberto ? aberto.focus() : self.clients.openWindow('/');
     }),
   );
 });
