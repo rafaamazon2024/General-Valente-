@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { chaveSemana, ciclosEncerrados, diaCumprido, essenciaisDoDia, sequencia, inicioVigente, semanaDoDia, semanasDoCiclo } from '../src/valente/calc';
+import { chaveSemana, ciclosEncerrados, diaCumprido, essenciaisDoDia, evolucao, sequencia, inicioVigente, semanaDoDia, semanasDoCiclo } from '../src/valente/calc';
 import { etapasDaNota, mudancaDaEtapa } from '../src/valente/etapas';
 import { embedSpotify, linkSeguro } from '../src/valente/links';
 import { areaDoBloco } from '../src/valente/areas';
@@ -56,6 +56,21 @@ describe('dia mínimo', () => {
     const logs = { '2026-12-28': log('trabalho_manha', 'academia', 'ritual_manha') };
     expect(diaCumprido('2026-12-28', config, logs)).toBe(true);
     expect(sequencia(config, logs, '2026-12-29').dias).toBe(1);
+  });
+});
+
+describe('gráficos de evolução', () => {
+  const config = { ciclo_inicio: '2026-12-28', metas: {}, big3: {}, revisoes: {} } as any;
+  const logs = { '2026-12-27': { feitos: ['ritual_manha', 'leitura_aprofundada'], iniciados: [], adiados: [] } };
+  it('mostra o check de hoje mesmo antes de o ciclo começar', () => {
+    const dias = evolucao('dias', config, logs, '2026-12-27', 'espiritual');
+    expect(dias).toHaveLength(14);
+    expect(dias[13]).toMatchObject({ titulo: 'Hoje', pct: 100, feito: 1, planejado: 1, atual: true });
+    expect(dias[12]).toMatchObject({ pct: 0, planejado: 1 });
+    expect(evolucao('semanas', config, logs, '2026-12-27').every((s) => s.pct === null && !s.atual)).toBe(true);
+  });
+  it('soma a janela de 7 dias por área', () => {
+    expect(evolucao('dias', config, logs, '2026-12-27', 'espiritual', 7)[13]).toMatchObject({ feito: 1, planejado: 7, pct: 14 });
   });
 });
 

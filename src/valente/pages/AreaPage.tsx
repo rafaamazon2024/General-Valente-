@@ -1,7 +1,6 @@
 import { StudyControlCard } from '../../integration/StudyControlCard';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Minus, Plus, Trash2 } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AREA_POR_ID, COR, META_KCAL, situacao, type AreaDef, type AreaId, type MetricaDef,
 } from '../areas';
@@ -12,6 +11,7 @@ import {
 import { useResumo } from '../useResumo';
 import type { Ir } from '../nav';
 import { Barra, Botao, Pct, Selo, Titulo, Vazio } from '../ui/kit';
+import { EvolucaoBarras } from '../ui/Evolucao';
 import { MissaoLinhaPublica } from '../ui/widgets';
 import { TREINO_SPLIT } from '../../config/treinoSplit';
 import { useTreinoHoje } from '../../hooks/useTreinoHoje';
@@ -440,31 +440,6 @@ function PresencaCarisma({ r }: { r: R }) {
 
 // ---------- Evolução da área ----------
 
-function EvolucaoArea({ r, area }: { r: R; area: AreaId }) {
-  const dados = useMemo(() => Array.from({ length: 12 }, (_, i) => {
-    const e = execucaoSemana(r.config, i + 1, r.logs, r.hoje, area);
-    return { semana: `S${i + 1}`, pct: e.pct, atual: i + 1 === r.semana.n };
-  }), [r, area]);
-  return (
-    <section className="painel p-4">
-      <Titulo>Evolução</Titulo>
-      <div style={{ height: 180 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={dados} margin={{ left: -24, right: 4, top: 6 }}>
-            <CartesianGrid stroke="var(--color-line)" vertical={false} />
-            <XAxis dataKey="semana" tick={{ fill: '#8493a5', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis domain={[0, 100]} tick={{ fill: '#8493a5', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <Tooltip contentStyle={{ background: 'var(--color-panel)', border: '1px solid var(--color-line2)', color: 'var(--color-ink)', borderRadius: 4, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} formatter={(v) => [`${v ?? 0}%`, 'Execução']} />
-            <Bar dataKey="pct" radius={[2, 2, 0, 0]}>
-              {dados.map((d) => <Cell key={d.semana} fill={d.pct === null ? 'var(--color-line)' : d.atual ? '#22d3ee' : COR[situacao(d.pct)]} />)}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    </section>
-  );
-}
-
 function sequenciaArea(r: R, area: AreaId): number {
   let n = 0;
   let d = r.hoje;
@@ -596,7 +571,7 @@ export default function AreaPage({ id, ir, foco }: { id: AreaId; ir: Ir; foco?: 
             {def.metricas.map((m) => <MetricaLinha key={m.key} def={m} r={r} />)}
           </section>
 
-          <EvolucaoArea r={r} area={id} />
+          <EvolucaoBarras key={id} r={r} area={id} />
 
           <section className="painel-destaque p-4">
             <Titulo>Diagnóstico do General</Titulo>

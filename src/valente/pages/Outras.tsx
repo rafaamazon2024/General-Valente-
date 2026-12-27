@@ -9,10 +9,11 @@ import type { Ir } from '../nav';
 import type { Revisao } from '../store';
 import { Barra, Botao, Pct, Selo, Titulo, Vazio } from '../ui/kit';
 import {
-  AlertaCard, Big3Card, DiagnosticoCard, EvolucaoAreas, EvolucaoSemanal, MissaoLinhaPublica, dataCurta,
+  AlertaCard, Big3Card, DiagnosticoCard, MissaoLinhaPublica, dataCurta,
 } from '../ui/widgets';
 import { Avisos } from '../ui/Avisos';
 import type { useFcm } from '../../hooks/useFcm';
+import { EvolucaoAreas, EvolucaoBarras } from '../ui/Evolucao';
 import Settings from '../../components/Settings';
 import { useAuth } from '../../components/AuthContext';
 import TemaToggle from '../ui/TemaToggle';
@@ -328,8 +329,8 @@ export function RelatoriosPagina({ ir }: { ir: Ir }) {
     <div className="p-4 lg:p-6 max-w-[1300px] mx-auto space-y-4">
       <h1 className="text-2xl font-semibold">Relatórios</h1>
       <DiagnosticoCard r={r} ir={ir} largo />
-      <div className="grid gap-4 xl:grid-cols-2">
-        <EvolucaoSemanal r={r} />
+      <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
+        <EvolucaoBarras r={r} titulo="Evolução geral" altura={280} />
         <EvolucaoAreas r={r} />
       </div>
       <section className="painel p-4 overflow-x-auto">

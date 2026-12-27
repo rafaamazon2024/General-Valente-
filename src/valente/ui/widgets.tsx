@@ -1,7 +1,4 @@
 import { useMemo, useState } from 'react';
-import {
-  Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts';
 import { Clock, Plus, Minus, ShieldAlert } from 'lucide-react';
 import {
   AREAS, AREA_POR_ID, COR, META_KCAL, ROTULO, situacao, type AreaId,
@@ -330,76 +327,6 @@ export function Consistencia({ r }: { r: R }) {
 }
 
 // ---------- Gráficos ----------
-
-const TT = { background: 'var(--color-panel)', border: '1px solid var(--color-line2)', color: 'var(--color-ink)', borderRadius: 4, fontSize: 12 };
-
-export function EvolucaoSemanal({ r }: { r: R }) {
-  const dados = useMemo(() => Array.from({ length: 12 }, (_, i) => {
-    const e = execucaoSemana(r.config, i + 1, r.logs, r.hoje);
-    return { semana: `S${i + 1}`, pct: e.pct, atual: i + 1 === r.semana.n };
-  }), [r]);
-  return (
-    <section className="painel p-4">
-      <Titulo>Evolução da execução semanal</Titulo>
-      <div style={{ height: 220 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={dados} margin={{ left: -20, right: 4, top: 8 }}>
-            <CartesianGrid stroke="var(--color-line)" vertical={false} />
-            <XAxis dataKey="semana" tick={{ fill: '#8493a5', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis domain={[0, 100]} tick={{ fill: '#8493a5', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <Tooltip contentStyle={TT} cursor={{ fill: '#ffffff08' }} formatter={(v) => [`${v ?? 0}%`, 'Execução']} />
-            <Bar dataKey="pct" radius={[2, 2, 0, 0]}>
-              {dados.map((d) => <Cell key={d.semana} fill={d.pct === null ? 'var(--color-line)' : d.atual ? '#22d3ee' : COR[situacao(d.pct)]} />)}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    </section>
-  );
-}
-
-export const COR_LINHA: Record<AreaId, string> = {
-  espiritual: '#a78bfa', comunicacao: '#f472b6', leitura: '#38bdf8', memorizacao: '#22d3ee',
-  carreira: '#fbbf24', mindfulness: '#34d399', alimentacao: '#fb923c', esporte: '#f87171',
-};
-
-export function EvolucaoAreas({ r }: { r: R }) {
-  const [sel, setSel] = useState<AreaId[]>(['leitura', 'memorizacao', 'esporte']);
-  const dados = useMemo(() => Array.from({ length: 12 }, (_, i) => {
-    const linha: Record<string, number | string | null> = { semana: `S${i + 1}` };
-    for (const a of AREAS) linha[a.id] = execucaoSemana(r.config, i + 1, r.logs, r.hoje, a.id).pct;
-    return linha;
-  }), [r]);
-  const alternar = (id: AreaId) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-  return (
-    <section className="painel p-4">
-      <Titulo>Evolução por área da vida</Titulo>
-      <div className="flex gap-1.5 flex-wrap mb-3">
-        {AREAS.map((a) => (
-          <button
-            key={a.id}
-            onClick={() => alternar(a.id)}
-            className="rotulo px-2 py-1 rounded-sm border cursor-pointer"
-            style={{ fontSize: 10, borderColor: sel.includes(a.id) ? COR_LINHA[a.id] : 'var(--color-line2)', color: sel.includes(a.id) ? COR_LINHA[a.id] : undefined }}
-          >{a.curto}</button>
-        ))}
-      </div>
-      <div style={{ height: 240 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={dados} margin={{ left: -20, right: 8, top: 8 }}>
-            <CartesianGrid stroke="var(--color-line)" vertical={false} />
-            <XAxis dataKey="semana" tick={{ fill: '#8493a5', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis domain={[0, 100]} tick={{ fill: '#8493a5', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <Tooltip contentStyle={TT} formatter={(v, n) => [`${v}%`, AREA_POR_ID[n as AreaId]?.nome || n]} />
-            {sel.map((id) => (
-              <Line key={id} type="monotone" dataKey={id} stroke={COR_LINHA[id]} strokeWidth={2} dot={{ r: 2 }} connectNulls={false} />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-    </section>
-  );
-}
 
 export function dataCurta(s: string): string {
   return parseData(s).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });

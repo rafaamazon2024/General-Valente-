@@ -143,6 +143,28 @@ export function execucaoDia(date: string, logs: Record<string, LogDia>, rotina?:
   return { planejado: lista.length, feito, pct: pct(feito, lista.length) };
 }
 
+export interface PontoEvolucao { rotulo: string; titulo: string; pct: number | null; feito: number; planejado: number; atual: boolean }
+const diaMes = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
+
+/**
+ * Pontos dos gráficos de evolução. "dias": um por dia, atravessando ciclos, para o check de hoje
+ * aparecer na hora. "semanas": as 12 do ciclo atual. `janela` soma os últimos N dias em cada ponto.
+ */
+export function evolucao(modo: 'dias' | 'semanas', config: ConfigValente, logs: Record<string, LogDia>, hoje: string, area?: AreaId, janela = 1): PontoEvolucao[] {
+  if (modo === 'semanas') {
+    const atual = semanaAtual(config, hoje);
+    return Array.from({ length: 12 }, (_, i) => {
+      const datas = datasDaSemana(config, i + 1);
+      return { rotulo: `S${i + 1}`, titulo: `Semana ${i + 1} · ${diaMes(datas[0])} a ${diaMes(datas[6])}`, ...execucaoDatas(datas, logs, hoje, area, config.rotina), atual: !atual.aindaNaoComecou && i + 1 === atual.n };
+    });
+  }
+  return Array.from({ length: 14 }, (_, i) => {
+    const d = somaDias(hoje, i - 13);
+    const datas = Array.from({ length: janela }, (_, k) => somaDias(d, -k));
+    return { rotulo: String(Number(d.slice(8))), titulo: d === hoje ? 'Hoje' : diaMes(d), ...execucaoDatas(datas, logs, hoje, area, config.rotina), atual: d === hoje };
+  });
+}
+
 export type CelulaHeat = 'feito' | 'parcial' | 'falha' | 'futuro' | 'vazio';
 
 export function celulaHeat(area: AreaId, date: string, logs: Record<string, LogDia>, hoje: string, rotina?: BlocoRotina[]): CelulaHeat {
