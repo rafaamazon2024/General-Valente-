@@ -7,6 +7,7 @@ import CorpoMapa from '../ui/CorpoMapa';
 import { Big3Card } from '../ui/widgets';
 import { PainelDia } from '../ui/PainelDia';
 import { CicloCard } from '../ui/CicloCard';
+import { PlaylistCard } from '../ui/PlaylistCard';
 import { TodayEntries } from './Workspace';
 
 function Inicio({ ir }: { ir: Ir }) {
@@ -19,7 +20,7 @@ function Inicio({ ir }: { ir: Ir }) {
         <CorpoMapa pcts={r.pcts} onSelect={id => ir({ t: 'area', id })} className="max-w-[470px] mx-auto mt-7" />
         <p className="text-xs text-mute text-center">Indicadores do mapa: execução da rotina existente na semana.</p>
       </section>
-      <div className="space-y-5 order-1 xl:order-2 min-w-0"><CicloCard r={r} ir={ir} /><PainelDia r={r} ir={ir} /><TodayEntries /><Big3Card r={r} /><StudyControlCard/>
+      <div className="space-y-5 order-1 xl:order-2 min-w-0"><CicloCard r={r} ir={ir} /><PlaylistCard r={r} /><PainelDia r={r} ir={ir} /><TodayEntries /><Big3Card r={r} /><StudyControlCard/>
         <div className="grid sm:grid-cols-2 gap-3"><button className="gv-quick" onClick={() => ir({ t: 'biblioteca' })}><BookOpen size={20} /><span><strong>Diário e arquivos</strong><small>Anote, envie e encontre materiais</small></span><ArrowUpRight size={16} /></button><button className="gv-quick" onClick={() => ir({ t: 'assistente' })}><Sparkles size={20} /><span><strong>Falar com o General</strong><small>Organize o próximo passo</small></span><ArrowUpRight size={16} /></button></div>
       </div>
     </div>

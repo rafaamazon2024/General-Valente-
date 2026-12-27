@@ -8,6 +8,7 @@ import { areaDoBloco } from '../src/valente/areas';
 import { atrasada, paraHoje } from '../src/valente/workspace';
 import { ROTINA } from '../src/config/rotinaSeed';
 import { Musica } from '../src/valente/ui/PainelDia';
+import { ultimoSpotify } from '../src/valente/ui/PlaylistCard';
 
 vi.mock('../src/firebase', () => ({}));
 vi.mock('../src/components/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
@@ -91,4 +92,12 @@ it('abre a área certa a partir da agenda', () => {
   expect(area('leitura_aprofundada')).toBe('leitura');
   expect(area('almoco')).toBe('alimentacao');
   expect(area('sono')).toBe('esporte');
+});
+
+it('mostra no Hoje o Spotify mais recente da biblioteca', () => {
+  const l = (id: string, url: string, created_at: string, archived = false) => ({ id, area_id: 'geral', type: 'gv_link', created_at, data: { url, archived } });
+  const a = 'https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd', b = 'https://open.spotify.com/album/37i9dQZF1DX0XUsuxWHRQe';
+  expect(ultimoSpotify([l('1', a, '2026-01-01'), l('2', b, '2026-02-01'), l('3', 'https://drive.google.com/x', '2026-03-01')])).toBe(b);
+  expect(ultimoSpotify([l('1', a, '2026-01-01'), l('2', b, '2026-02-01', true)])).toBe(a);
+  expect(ultimoSpotify([])).toBe('');
 });

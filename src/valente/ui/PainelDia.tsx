@@ -58,7 +58,7 @@ export function Musica({ chave, rotulo, r, children }: { chave: string; rotulo: 
     <>
       <div className="flex items-center gap-2">
         {children}
-        {embed && <button onClick={() => tocar({ embed, rotulo })} aria-label={`Tocar música de ${rotulo}`} className="min-h-9 px-2.5 flex items-center gap-1.5 rounded-full border text-xs cursor-pointer shrink-0" style={{ borderColor: 'var(--color-cyan)', color: 'var(--color-cyan)' }}><Play size={12} />{tocando ? 'Aberta' : 'Tocar'}</button>}
+        {embed && chave !== 'hoje' && <button onClick={() => tocar({ embed, rotulo })} aria-label={`Tocar música de ${rotulo}`} className="min-h-9 px-2.5 flex items-center gap-1.5 rounded-full border text-xs cursor-pointer shrink-0" style={{ borderColor: 'var(--color-cyan)', color: 'var(--color-cyan)' }}><Play size={12} />{tocando ? 'Aberta' : 'Tocar'}</button>}
         <button onClick={() => { setAberto(!aberto); setErro(''); }} aria-expanded={aberto} aria-label={`${embed ? 'Trocar' : 'Adicionar'} música de ${rotulo}`} className="w-9 h-9 flex items-center justify-center text-mute hover:text-cyan cursor-pointer shrink-0"><Music size={16} /></button>
       </div>
       {aberto && <form onSubmit={gravar} className="py-2 space-y-2">
