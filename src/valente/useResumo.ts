@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { AREAS, missoesDoDia, type AreaId, type Missao } from './areas';
 import {
-  alertaGeneral, diagnostico, diaDe, execucaoDia, execucaoSemana, porArea, proximaAcao, semanaAtual, sequencia,
+  alertaGeneral, diagnostico, diaDe, execucaoDia, execucaoSemana, areasVigentes, proximaAcao, semanaVigente, semanaAtual, sequencia,
 } from './calc';
 import { useValente, type Big3Item, type EstadoMissao } from './store';
 
@@ -46,7 +46,8 @@ export function useResumo() {
     const execHoje = execucaoDia(hoje, logs, config.rotina);
     const anterior = semana.n > 1 ? execucaoSemana(config, semana.n - 1, logs, hoje).pct : null;
     const delta = execSemana.pct !== null && anterior !== null ? execSemana.pct - anterior : null;
-    const areas = porArea(config, semana.n, logs, hoje);
+    const datasSemana = semanaVigente(config, hoje);
+    const areas = areasVigentes(config, logs, hoje);
     const pcts = Object.fromEntries(areas.map((a) => [a.area, a.exec.pct])) as Record<AreaId, number | null>;
     const missoes: MissaoComEstado[] = missoesDoDia(diaDe(hoje), config.rotina).map((m) => ({ ...m, estado: estadoMissao(m.id, hoje) }));
     const proxima = proximaAcao(hoje, agora, estadoMissao, config.rotina);
@@ -56,6 +57,6 @@ export function useResumo() {
     const seq = sequencia(config, logs, hoje);
     const big3: Big3Item[] = config.big3[String(semana.n)] || [];
     const frase = FRASES_GENERAL[Math.floor(agora.getTime() / 86400000) % FRASES_GENERAL.length];
-    return { ...v, agora, semana, delta, execSemana, execHoje, areas, pcts, missoes, proxima, alerta, diag, seq, big3, nome, frase, AREAS };
+    return { ...v, agora, semana, datasSemana, delta, execSemana, execHoje, areas, pcts, missoes, proxima, alerta, diag, seq, big3, nome, frase, AREAS };
   }, [v, agora, user]);
 }

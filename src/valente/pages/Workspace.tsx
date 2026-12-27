@@ -4,6 +4,7 @@ import { useAuth } from '../../components/AuthContext';
 import { AREAS, AREA_POR_ID, type AreaId } from '../areas';
 import { useValente } from '../store';
 import { useWorkspace, titleOf, dueToday, atrasada, paraHoje, validateFile, type Entry } from '../workspace';
+import { chaveRegistro } from '../praticas';
 import { Botao, Titulo, Vazio } from '../ui/kit';
 import type { Ir } from '../nav';
 
@@ -100,7 +101,7 @@ function download(entry: Entry) {
 }
 export function EntryCard({ entry, check = false }: { entry: Entry; check?: boolean }) {
   const { save } = useWorkspace();
-  const { estadoMissao, mudarMissao, hoje } = useValente();
+  const { estadoMissao, mudarMissao, setMetrica, hoje } = useValente();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [revealed, setRevealed] = useState(false);
@@ -112,6 +113,8 @@ export function EntryCard({ entry, check = false }: { entry: Entry; check?: bool
     try {
       if (isTask) await save({ area_id: entry.area_id, type: entry.type, data: { ...entry.data, status: done ? 'Pendente' : 'Concluído', completedDate: done ? '' : hoje } }, entry.id);
       else await mudarMissao(`record:${entry.id}`, done ? 'reabrir' : 'concluir');
+      const chave = chaveRegistro(entry.area_id, entry.id);
+      if (chave) await setMetrica?.(hoje, chave, !done);
     }
     catch { setError('Não foi possível registrar o check. Tente novamente.'); }
     finally { setBusy(false); }

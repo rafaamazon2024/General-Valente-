@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
 import { ArrowUpRight, BarChart3, CalendarDays, CalendarRange, Home, LayoutGrid, Menu, Repeat, Target, BookOpen, Sparkles, User as UserIcon } from 'lucide-react';
 import { StudyBridgeProvider } from './integration/StudyBridgeProvider';
 import { WorkspaceProvider } from './valente/workspace';
@@ -98,7 +98,7 @@ function MaisPagina({ ir }: { ir: Ir }) {
 
 function Casca() {
   const { user } = useAuth();
-  const { carregando, erro } = useValente();
+  const { carregando, erro, aviso } = useValente();
   const desktop = useDesktop();
   const fcm = useFcm();
   const [rota, setRota] = useState<Rota>({ t: 'inicio' });
@@ -190,15 +190,15 @@ function Casca() {
       )}
 
       <main className="flex-1 min-w-0" style={{ paddingBottom: desktop ? 0 : 'calc(76px + env(safe-area-inset-bottom, 0px))' }}>
-        {erro && <p role="alert" className="m-4 p-3 border border-bad rounded-lg text-bad text-sm">{erro}</p>}
+        {erro && <p role="alert" className="sticky top-2 z-50 m-4 p-3 border border-bad rounded-lg text-bad text-sm bg-panel">{erro}</p>}
         {!desktop && <div className="flex justify-between items-center px-4 py-3 border-b border-line"><Logo size={28} /><button aria-label="Perfil e ajustes" className="w-11 h-11 -mr-2 flex items-center justify-center text-mute cursor-pointer" onClick={() => ir({ t: 'perfil' })}><UserIcon size={20} /></button></div>}
-        <AnimatePresence mode="wait">
-          <motion.div key={rotaKey(rota)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
-            <Pagina rota={rota} ir={ir} desktop={desktop} fcm={fcm} />
-          </motion.div>
-        </AnimatePresence>
+        {/* Sem animação de saída: ela podia prender a tela anterior com o menu já na nova. */}
+        <div key={rotaKey(rota)}><Pagina rota={rota} ir={ir} desktop={desktop} fcm={fcm} /></div>
       </main>
 
+      <div role="status" className="fixed z-[60] inset-x-4 flex justify-center pointer-events-none" style={{ bottom: desktop ? 24 : 'calc(84px + env(safe-area-inset-bottom, 0px))' }}>
+        {aviso && <span className="rounded-full border px-4 py-2 text-sm bg-panel shadow-xl num" style={{ borderColor: 'var(--color-ok)', color: 'var(--color-ink)' }}>✓ {aviso}</span>}
+      </div>
       {!desktop && (
         <nav className="fixed bottom-0 inset-x-0 z-40 bg-panel border-t border-line safe-bottom grid grid-cols-5">
           {MENU_MOBILE.map((m) => {

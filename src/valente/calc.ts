@@ -4,9 +4,10 @@ import type { DiaSemana, BlocoRotina } from '../config/rotinaSeed';
 import { dateStr } from '../utils/date';
 import {
   AREAS, AREA_POR_ID, MISSAO_POR_ID, META_KCAL, missoesDoDia, situacao,
-  type AreaId, type Missao,
+  type AreaId, type MetricaDef, type Missao,
 } from './areas';
 import type { ConfigValente, EstadoMissao, LogDia, MetricasDia } from './store';
+import { etapasDaNota } from './etapas';
 
 const INDEX_TO_DIA: DiaSemana[] = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 export const DIAS_SEMANA: { dia: DiaSemana; label: string }[] = [
@@ -102,7 +103,12 @@ export function datasDaSemana(config: ConfigValente, n: number): string[] {
 
 export interface Execucao {
   planejado: number;
+  /** Missões concluídas por inteiro. */
   feito: number;
+  /** Concluídas + parciais + extras; é o que gera a porcentagem. */
+  credito: number;
+  /** Dias com prática fora da agenda. */
+  extras: number;
   pct: number | null;
 }
 
@@ -114,22 +120,61 @@ function feitosDoDia(logs: Record<string, LogDia>, date: string): string[] {
   return logs[date]?.feitos || [];
 }
 
-/** Execução somando só os dias já iniciados (<= hoje). */
+/**
+ * Quanto cada missão ou prática rendeu no dia, por área. Missão concluída vale 1; missão aberta
+ * vale o que já foi feito dela (etapas ou práticas da área). Prática em dia sem
+ * missão é extra e só conta na própria área, nunca no total do dia.
+ */
+function creditoDoDia(d: string, logs: Record<string, LogDia>, area?: AreaId, rotina?: BlocoRotina[]) {
+  const log = logs[d];
+  const feitos = log?.feitos || [];
+  const temEtapa = feitos.some((f) => f.includes(':'));
+  const porArea = new Map<AreaId, { plan: number; feito: number; parcial: number }>();
+  for (const m of missoesDoDia(diaDe(d), rotina)) {
+    if (area && m.area !== area) continue;
+    const x = porArea.get(m.area) || { plan: 0, feito: 0, parcial: 0 };
+    x.plan++;
+    if (feitos.includes(m.id)) x.feito++;
+    else if (temEtapa) {
+      const etapas = etapasDaNota(m.id, m.nota, m.fim);
+      if (etapas.length) x.parcial += etapas.filter((e) => feitos.includes(e.id)).length / etapas.length;
+    }
+    porArea.set(m.area, x);
+  }
+  let planejado = 0, feito = 0, credito = 0, extra = 0;
+  for (const x of porArea.values()) { planejado += x.plan; feito += x.feito; }
+  for (const [a, x] of porArea) credito += Math.min(x.plan, x.feito + Math.max(x.parcial, log?.pratica?.[a] || 0));
+  for (const [a, p] of Object.entries(log?.pratica || {}) as [AreaId, number][]) if (a === area && !porArea.has(a)) extra += p;
+  return { planejado, feito, credito, extra };
+}
+
+/** Execução somando só os dias já iniciados (<= hoje). Prática extra compensa missão perdida. */
 export function execucaoDatas(
   datas: string[], logs: Record<string, LogDia>, hoje: string, area?: AreaId, rotina?: BlocoRotina[],
 ): Execucao {
-  let planejado = 0;
-  let feito = 0;
+  let planejado = 0, feito = 0, credito = 0, extra = 0, extras = 0;
   for (const d of datas) {
     if (d > hoje) continue;
-    const feitos = feitosDoDia(logs, d);
-    for (const m of missoesDoDia(diaDe(d), rotina)) {
-      if (area && m.area !== area) continue;
-      planejado++;
-      if (feitos.includes(m.id)) feito++;
-    }
+    const x = creditoDoDia(d, logs, area, rotina);
+    planejado += x.planejado; feito += x.feito; credito += x.credito; extra += x.extra;
+    if (x.extra > 0) extras++;
   }
-  return { planejado, feito, pct: pct(feito, planejado) };
+  const total = planejado || extras;
+  const soma = Math.min(total, credito + extra);
+  return { planejado, feito, credito: soma, extras, pct: pct(soma, total) };
+}
+
+/** Semana em andamento. Antes de o ciclo começar, vale a semana do calendário. */
+export function semanaVigente(config: Pick<ConfigValente, 'ciclo_inicio'>, hoje: string): string[] {
+  const inicio = config.ciclo_inicio;
+  if (hoje < inicio) return semanaDoDia(hoje);
+  const n = Math.min(12, Math.floor(diasEntre(inicio, hoje) / 7) + 1);
+  return Array.from({ length: 7 }, (_, i) => somaDias(inicio, (n - 1) * 7 + i));
+}
+
+/** Início das contagens acumuladas (XP, hábitos): o ciclo, ou esta semana se ele ainda não começou. */
+export function inicioContagem(config: Pick<ConfigValente, 'ciclo_inicio'>, hoje: string): string {
+  return hoje < config.ciclo_inicio ? semanaDoDia(hoje)[0] : config.ciclo_inicio;
 }
 
 export function execucaoSemana(config: ConfigValente, n: number, logs: Record<string, LogDia>, hoje: string, area?: AreaId): Execucao {
@@ -137,13 +182,10 @@ export function execucaoSemana(config: ConfigValente, n: number, logs: Record<st
 }
 
 export function execucaoDia(date: string, logs: Record<string, LogDia>, rotina?: BlocoRotina[]): Execucao {
-  const feitos = feitosDoDia(logs, date);
-  const lista = missoesDoDia(diaDe(date), rotina);
-  const feito = lista.filter((m) => feitos.includes(m.id)).length;
-  return { planejado: lista.length, feito, pct: pct(feito, lista.length) };
+  return execucaoDatas([date], logs, date, undefined, rotina);
 }
 
-export interface PontoEvolucao { rotulo: string; titulo: string; pct: number | null; feito: number; planejado: number; atual: boolean }
+export interface PontoEvolucao { rotulo: string; titulo: string; pct: number | null; feito: number; planejado: number; credito: number; extras: number; atual: boolean }
 const diaMes = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
 
 /**
@@ -165,6 +207,19 @@ export function evolucao(modo: 'dias' | 'semanas', config: ConfigValente, logs: 
   });
 }
 
+/** Pontos de um indicador. Número soma na semana, escala tira média e peso ou carga usa o maior/último. */
+export function evolucaoIndicador(modo: 'dias' | 'semanas', config: ConfigValente, metricas: Record<string, MetricasDia>, hoje: string, def: Pick<MetricaDef, 'key' | 'tipo'>): { rotulo: string; titulo: string; valor: number | null }[] {
+  const juntar = (datas: string[]) => {
+    const v = datas.filter((d) => d <= hoje).map((d) => valorMetrica(metricas, d, def.key)).filter((x) => x > 0);
+    if (!v.length) return null;
+    const soma = v.reduce((a, b) => a + b, 0);
+    const r = def.key === 'peso' ? v[v.length - 1] : def.key === 'carga_max' ? Math.max(...v) : def.tipo === 'escala' || def.key === 'sono_horas' ? soma / v.length : soma;
+    return Math.round(r * 10) / 10;
+  };
+  if (modo === 'semanas') return Array.from({ length: 12 }, (_, i) => { const datas = datasDaSemana(config, i + 1); return { rotulo: `S${i + 1}`, titulo: `Semana ${i + 1}`, valor: juntar(datas) }; });
+  return Array.from({ length: 14 }, (_, i) => { const d = somaDias(hoje, i - 13); return { rotulo: String(Number(d.slice(8))), titulo: d === hoje ? 'Hoje' : diaMes(d), valor: juntar([d]) }; });
+}
+
 export type CelulaHeat = 'feito' | 'parcial' | 'falha' | 'futuro' | 'vazio';
 
 export function celulaHeat(area: AreaId, date: string, logs: Record<string, LogDia>, hoje: string, rotina?: BlocoRotina[]): CelulaHeat {
@@ -174,16 +229,16 @@ export function celulaHeat(area: AreaId, date: string, logs: Record<string, LogD
   const feitos = feitosDoDia(logs, date);
   const n = lista.filter((m) => feitos.includes(m.id)).length;
   if (n === lista.length) return 'feito';
-  if (n > 0) return 'parcial';
+  if (n > 0 || logs[date]?.pratica?.[area]) return 'parcial';
   return date === hoje ? 'futuro' : 'falha';
 }
 
 // ---------- Metas semanais ----------
 
-export function metaSemanalMissoes(config: ConfigValente, n: number, area: AreaId): { missoes: number; minutos: number } {
+export function metaSemanalMissoes(config: ConfigValente, datas: string[], area: AreaId): { missoes: number; minutos: number } {
   let missoes = 0;
   let minutos = 0;
-  for (const d of datasDaSemana(config, n)) {
+  for (const d of datas) {
     for (const m of missoesDoDia(diaDe(d), config.rotina)) {
       if (m.area !== area) continue;
       missoes++;
@@ -193,9 +248,9 @@ export function metaSemanalMissoes(config: ConfigValente, n: number, area: AreaI
   return { missoes, minutos };
 }
 
-export function minutosFeitosSemana(config: ConfigValente, n: number, logs: Record<string, LogDia>, hoje: string, area: AreaId): number {
+export function minutosFeitosSemana(config: ConfigValente, datas: string[], logs: Record<string, LogDia>, hoje: string, area: AreaId): number {
   let min = 0;
-  for (const d of datasDaSemana(config, n)) {
+  for (const d of datas) {
     if (d > hoje) continue;
     const feitos = feitosDoDia(logs, d);
     for (const m of missoesDoDia(diaDe(d), config.rotina)) {
@@ -216,8 +271,8 @@ export function kcalDoDia(metricas: Record<string, MetricasDia>, date: string): 
   return (metricas[date]?.refeicoes || []).reduce((s, r) => s + (r.kcal || 0), 0);
 }
 
-export function somaMetricaSemana(config: ConfigValente, n: number, metricas: Record<string, MetricasDia>, key: string): number {
-  return datasDaSemana(config, n).reduce((s, d) => s + valorMetrica(metricas, d, key), 0);
+export function somaMetricaSemana(datas: string[], metricas: Record<string, MetricasDia>, key: string): number {
+  return datas.reduce((s, d) => s + valorMetrica(metricas, d, key), 0);
 }
 
 /** Último peso registrado até a data (peso é um estado, não um fluxo). */
@@ -350,6 +405,12 @@ export function porArea(
   return AREAS.map((a) => ({ area: a.id, exec: execucaoSemana(config, n, logs, hoje, a.id) }));
 }
 
+/** Execução de cada área na semana em andamento. */
+export function areasVigentes(config: ConfigValente, logs: Record<string, LogDia>, hoje: string): { area: AreaId; exec: Execucao }[] {
+  const datas = semanaVigente(config, hoje);
+  return AREAS.map((a) => ({ area: a.id, exec: execucaoDatas(datas, logs, hoje, a.id, config.rotina) }));
+}
+
 export function alertaGeneral(
   config: ConfigValente, n: number, logs: Record<string, LogDia>, metricas: Record<string, MetricasDia>, hoje: string,
 ): Alerta | null {
@@ -357,7 +418,7 @@ export function alertaGeneral(
   if (config.metaKcal && kcal > config.metaKcal) {
     return { area: 'alimentacao', texto: `Alimentação: ${kcal} kcal registradas hoje. Consulte seu plano confirmado e continue registrando as refeições.` };
   }
-  const medidas = porArea(config, n, logs, hoje).filter((x) => x.exec.pct !== null);
+  const medidas = areasVigentes(config, logs, hoje).filter((x) => x.exec.pct !== null);
   if (!medidas.length) return null;
   const pior = medidas.reduce((a, b) => ((a.exec.pct as number) <= (b.exec.pct as number) ? a : b));
   if ((pior.exec.pct as number) >= LIMITE_DIA_CHEIO) return null;
@@ -376,9 +437,9 @@ export function diagnostico(
   config: ConfigValente, n: number, logs: Record<string, LogDia>, metricas: Record<string, MetricasDia>, hoje: string,
   proxima: ProximaAcao | null, nome: string,
 ): Diagnostico {
-  const geral = execucaoSemana(config, n, logs, hoje);
+  const geral = execucaoDatas(semanaVigente(config, hoje), logs, hoje, undefined, config.rotina);
   const anterior = n > 1 ? execucaoSemana(config, n - 1, logs, hoje) : null;
-  const areas = porArea(config, n, logs, hoje).filter((x) => x.exec.pct !== null);
+  const areas = areasVigentes(config, logs, hoje).filter((x) => x.exec.pct !== null);
   const fortes = areas.filter((x) => situacao(x.exec.pct) === 'otimo').map((x) => AREA_POR_ID[x.area].nome);
   const fracas = areas.filter((x) => situacao(x.exec.pct) !== 'otimo')
     .sort((a, b) => (a.exec.pct as number) - (b.exec.pct as number))
@@ -393,7 +454,7 @@ export function diagnostico(
       const dif = geral.pct - anterior.pct;
       tendencia = dif > 3 ? `, ${dif} pontos acima da semana passada` : dif < -3 ? `, ${Math.abs(dif)} pontos abaixo da semana passada` : ', no mesmo nível da semana passada';
     }
-    frases.push(`${nome}, a execução da semana ${n} está em ${geral.pct}% (${geral.feito} de ${geral.planejado} missões)${tendencia}.`);
+    frases.push(`${nome}, a execução ${hoje < config.ciclo_inicio ? 'desta semana' : `da semana ${n}`} está em ${geral.pct}% (${geral.feito} de ${geral.planejado} missões)${tendencia}.`);
   }
   if (fortes.length) frases.push(`Consistentes: ${fortes.join(', ')}.`);
   if (fracas.length) frases.push(`Pedem atenção: ${fracas.join(', ')}.`);

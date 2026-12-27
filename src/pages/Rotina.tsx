@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useContext, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { motion } from 'motion/react';
 import { CalendarClock, CheckCircle2, Circle, AlertCircle, RotateCw, Pencil, Plus, ExternalLink, X, Trash2 } from 'lucide-react';
 import {
@@ -15,6 +15,7 @@ import {
 } from '../config/rotinaSeed';
 import { FRENTES, FRENTES_POR_ID } from '../config/frentesSeed';
 import { areaDoBloco, type AreaId } from '../valente/areas';
+import { Ctx } from '../valente/store';
 import { useRotinaHoje } from '../hooks/useRotinaHoje';
 import { useRotinaConfig } from '../hooks/useRotinaConfig';
 
@@ -30,6 +31,8 @@ export default function Rotina({ onNavigate }: { onNavigate: (area?: AreaId) => 
   const hoje = diaDaSemana();
   const { feitos, toggleBloco, loading, error, retry } = useRotinaHoje();
   const { blocos: rotina, upsertBloco, removeBloco } = useRotinaConfig();
+  // Mesmo caminho do Hoje, para etapas e indicadores ligados acompanharem.
+  const valente = useContext(Ctx);
   const [editing, setEditing] = useState<BlocoRotina | null>(null);
 
   // Atualiza o marcador "agora" a cada minuto.
@@ -241,7 +244,7 @@ export default function Rotina({ onNavigate }: { onNavigate: (area?: AreaId) => 
                 </button>
                 <button onClick={() => setEditing({ ...b, dias: [...b.dias] })} title="Editar bloco" aria-label={`Editar ${b.titulo}`} className="routine-action"><Pencil size={20} /></button>
                 <button
-                  onClick={() => editavel && toggleBloco(b.id)}
+                  onClick={() => { if (!editavel) return; if (valente) void valente.mudarMissao(b.id, feito ? 'reabrir' : 'concluir').catch(() => undefined); else void toggleBloco(b.id); }}
                   disabled={!editavel || loading}
                   title={editavel ? (feito ? 'Desmarcar cumprimento' : 'Marcar como cumprido') : 'Check-in só no dia de hoje'}
                   aria-label={`${feito ? 'Desmarcar' : 'Concluir'} ${b.titulo}`}

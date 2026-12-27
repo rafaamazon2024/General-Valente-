@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Clock, Plus, Minus, ShieldAlert } from 'lucide-react';
+import { Clock, Plus, Minus, ShieldAlert, Trash2 } from 'lucide-react';
 import {
   AREAS, AREA_POR_ID, COR, META_KCAL, ROTULO, situacao, type AreaId,
 } from '../areas';
 import {
-  DIAS_SEMANA, aderenciaAlimentar, celulaHeat, datasDaSemana, execucaoSemana, kcalDoDia, parseData,
+  DIAS_SEMANA, aderenciaAlimentar, celulaHeat, execucaoSemana, kcalDoDia, parseData,
   type CelulaHeat,
 } from '../calc';
 import type { Big3Item } from '../store';
@@ -119,7 +119,11 @@ export function Big3Card({ r, editavel = true }: { r: R; editavel?: boolean }) {
             <div className="flex items-start gap-3">
               <span className="rotulo num mt-0.5" style={{ color: 'var(--color-cyan)' }}>0{i + 1}</span>
               <div className="flex-1 min-w-0">
-                <div className="text-[15px] leading-tight">{b.titulo}</div>
+                <div className="flex items-start gap-2">
+                  <div className={`flex-1 text-[15px] leading-tight ${b.progresso >= 100 ? 'text-mute line-through' : ''}`}>{b.titulo}</div>
+                  {editavel && <button className="gv-link shrink-0 px-1" onClick={() => ajustar(b.id, b.progresso >= 100 ? -100 : 100)}>{b.progresso >= 100 ? 'Reabrir' : 'Concluir'}</button>}
+                  {editavel && <button aria-label={`Remover ${b.titulo}`} className="shrink-0 text-mute hover:text-bad cursor-pointer px-1" onClick={() => { if (confirm(`Remover "${b.titulo}" do Big 3?`)) void salvar(r.big3.filter((x) => x.id !== b.id)); }}><Trash2 size={15} /></button>}
+                </div>
                 <div className="flex items-center gap-3 mt-2">
                   <div className="flex-1"><Barra pct={b.progresso} cor={b.progresso >= 100 ? COR.otimo : '#22d3ee'} alt={5} /></div>
                   <Pct v={b.progresso} className="text-sm w-10 text-right" />
@@ -198,7 +202,7 @@ const COR_HEAT: Record<CelulaHeat, string> = {
 };
 
 export function MapaExecucao({ r }: { r: R }) {
-  const datas = datasDaSemana(r.config, r.semana.n);
+  const datas = r.datasSemana;
   return (
     <section className="painel p-4">
       <Titulo extra={
@@ -264,7 +268,7 @@ export function AlimentacaoHoje({ r, ir }: { r: R; ir: Ir }) {
   const m = r.metricas[r.hoje];
   const agua = typeof m?.valores?.agua_ml === 'number' ? (m.valores.agua_ml as number) : 0;
   const meta = r.config.metaKcal;
-  const ader = aderenciaAlimentar(r.metricas, datasDaSemana(r.config, r.semana.n), r.hoje, meta);
+  const ader = aderenciaAlimentar(r.metricas, r.datasSemana, r.hoje, meta);
   const pct = meta ? Math.min(100, Math.round((kcal / meta) * 100)) : null;
   const cor = COR.otimo;
   return (

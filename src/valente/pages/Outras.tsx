@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { LogOut } from 'lucide-react';
-import { AREAS, AREA_POR_ID, COR, MISSOES, situacao } from '../areas';
+import { AREAS, AREA_POR_ID, COR, missoesDoDia, situacao } from '../areas';
 import {
-  DIAS_SEMANA, datasDaSemana, execucaoDatas, execucaoSemana, porArea, somaDias,
+  DIAS_SEMANA, datasDaSemana, diaDe, execucaoDatas, inicioContagem, semanaDoDia, execucaoSemana, porArea, somaDias,
 } from '../calc';
 import { useResumo } from '../useResumo';
 import type { Ir } from '../nav';
@@ -253,37 +253,37 @@ export function RevisaoPagina({ ir }: { ir: Ir }) {
 
 export function HabitosPagina() {
   const r = useResumo();
-  const inicio = r.config.ciclo_inicio;
+  const inicio = inicioContagem(r.config, r.hoje);
+  const semana = semanaDoDia(r.hoje);
+  const missoes = new Map(DIAS_SEMANA.flatMap(({ dia }) => missoesDoDia(dia, r.config.rotina)).map((m) => [m.id, m]));
   return (
     <div className="p-4 lg:p-6 max-w-[1000px] mx-auto space-y-4">
       <h1 className="text-2xl font-semibold">Hábitos</h1>
-      <p className="text-sm text-mute">Aderência desde o início do ciclo ({dataCurta(inicio)}). Cada hábito é uma missão recorrente da rotina.</p>
+      <p className="text-sm text-mute">Os 7 dias desta semana. Toque no dia de hoje para marcar. A porcentagem conta desde {dataCurta(inicio)}.</p>
       <div className="grid gap-3 lg:grid-cols-2">
         {AREAS.map((a) => {
-          const lista = MISSOES.filter((m) => m.area === a.id);
+          const lista = [...missoes.values()].filter((m) => m.area === a.id);
+          if (!lista.length) return null;
           return (
             <section key={a.id} className="painel p-4">
               <Titulo>{a.nome}</Titulo>
               {lista.map((m) => {
-                const datas: string[] = [];
-                for (let d = inicio; d <= r.hoje; d = somaDias(d, 1)) datas.push(d);
                 let plan = 0, feit = 0;
-                for (const d of datas) {
-                  const dia = DIAS_SEMANA[(new Date(d + 'T00:00:00').getDay() + 6) % 7].dia;
-                  if (!m.dias.includes(dia)) continue;
-                  if (d === r.hoje && r.estadoMissao(m.id, d) !== 'feita') continue;
-                  plan++;
-                  if (r.estadoMissao(m.id, d) === 'feita') feit++;
+                for (let d = inicio; d <= r.hoje; d = somaDias(d, 1)) {
+                  const feita = r.estadoMissao(m.id, d) === 'feita';
+                  if (!m.dias.includes(diaDe(d)) || (d === r.hoje && !feita)) continue;
+                  plan++; if (feita) feit++;
                 }
                 const p = plan ? Math.round((feit / plan) * 100) : null;
                 return (
-                  <div key={m.id} className="py-2.5 border-b border-line last:border-0">
+                  <div key={m.id} className="py-3 border-b border-line last:border-0">
                     <div className="flex justify-between gap-3 text-[15px]"><span className="truncate">{m.titulo}</span><Pct v={p} /></div>
-                    <div className="flex gap-1 mt-1.5 mb-1.5">
-                      {DIAS_SEMANA.map((d) => (
-                        <span key={d.dia} className="rotulo px-1.5 py-0.5 rounded-sm" style={{ fontSize: 9, background: m.dias.includes(d.dia) ? 'var(--color-panel2)' : 'transparent', color: m.dias.includes(d.dia) ? 'var(--color-ink)' : 'var(--color-dim)', border: '1px solid var(--color-line)' }}>{d.label}</span>
-                      ))}
-                      {m.inicio && <span className="rotulo ml-auto num" style={{ fontSize: 10 }}>{m.inicio}</span>}
+                    <div className="grid grid-cols-7 gap-1 my-2">
+                      {semana.map((d, i) => {
+                        const prevista = m.dias.includes(diaDe(d)), feita = r.estadoMissao(m.id, d) === 'feita', ehHoje = d === r.hoje;
+                        const cor = feita ? COR.otimo : prevista && d < r.hoje ? COR.critico : 'var(--color-line2)';
+                        return <button key={d} disabled={!ehHoje || !prevista} aria-pressed={feita} aria-label={`${feita ? 'Desmarcar' : 'Marcar'} ${m.titulo}, ${DIAS_SEMANA[i].label}`} onClick={() => void r.mudarMissao(m.id, feita ? 'reabrir' : 'concluir', d).catch(() => undefined)} className="min-h-10 rounded-md border text-xs cursor-pointer disabled:cursor-default" style={{ opacity: prevista ? 1 : 0.35, borderColor: ehHoje && prevista ? 'var(--color-cyan)' : cor, borderStyle: prevista ? 'solid' : 'dashed', background: feita ? `${COR.otimo}25` : 'transparent', color: feita ? COR.otimo : 'var(--color-mute)' }}>{feita ? '✓' : DIAS_SEMANA[i].label}</button>;
+                      })}
                     </div>
                     <Barra pct={p} />
                   </div>
@@ -339,10 +339,10 @@ export function RelatoriosPagina({ ir }: { ir: Ir }) {
           <thead><tr className="rotulo text-left"><th className="py-2 font-normal">Área</th><th className="font-normal">Semana atual</th><th className="font-normal">Semana anterior</th><th className="font-normal">Ciclo</th></tr></thead>
           <tbody>
             {AREAS.map((a) => {
-              const atual = execucaoSemana(r.config, r.semana.n, r.logs, r.hoje, a.id).pct;
+              const atual = r.pcts[a.id];
               const ant = r.semana.n > 1 ? execucaoSemana(r.config, r.semana.n - 1, r.logs, r.hoje, a.id).pct : null;
               const todas: string[] = [];
-              for (let d = r.config.ciclo_inicio; d <= r.hoje; d = somaDias(d, 1)) todas.push(d);
+              for (let d = inicioContagem(r.config, r.hoje); d <= r.hoje; d = somaDias(d, 1)) todas.push(d);
               const ciclo = execucaoDatas(todas, r.logs, r.hoje, a.id, r.config.rotina).pct;
               return (
                 <tr key={a.id} className="border-t border-line">

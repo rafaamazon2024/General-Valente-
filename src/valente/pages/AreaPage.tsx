@@ -5,13 +5,13 @@ import {
   AREA_POR_ID, COR, META_KCAL, situacao, type AreaDef, type AreaId, type MetricaDef,
 } from '../areas';
 import {
-  aderenciaAlimentar, datasDaSemana, diaDe, execucaoDatas, execucaoSemana, kcalDoDia, metaSemanalMissoes,
-  minutosFeitosSemana, somaDias, somaMetricaSemana, ultimoPeso, valorMetrica,
+  aderenciaAlimentar, diaDe, execucaoDatas, execucaoSemana, kcalDoDia, metaSemanalMissoes,
+  minutosFeitosSemana, somaDias, somaMetricaSemana, ultimoPeso, valorMetrica, inicioContagem,
 } from '../calc';
 import { useResumo } from '../useResumo';
 import type { Ir } from '../nav';
 import { Barra, Botao, Pct, Selo, Titulo, Vazio } from '../ui/kit';
-import { EvolucaoBarras } from '../ui/Evolucao';
+import { EvolucaoBarras, EvolucaoIndicadores } from '../ui/Evolucao';
 import { MissaoLinhaPublica } from '../ui/widgets';
 import { TREINO_SPLIT } from '../../config/treinoSplit';
 import { useTreinoHoje } from '../../hooks/useTreinoHoje';
@@ -29,31 +29,32 @@ function fmt(n: number, unidade?: string): string {
 
 // ---------- Entrada de indicadores ----------
 
-function NumInput({ valor, passo, onCommit }: { valor: number; passo: number; onCommit: (v: number) => void }) {
+function NumInput({ valor, passo, base = 0, rotulo, onCommit }: { valor: number; passo: number; /** Ponto de partida quando ainda não há registro (ex.: último peso). */ base?: number; rotulo: string; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState(String(valor || ''));
   useEffect(() => setDraft(valor ? String(valor) : ''), [valor]);
   const aplicar = (v: number) => onCommit(Math.max(0, Math.round(v * 100) / 100));
   return (
     <div className="flex items-center gap-1.5">
-      <button aria-label="Diminuir" onClick={() => aplicar(valor - passo)} className="w-8 h-8 border border-line2 rounded-sm flex items-center justify-center cursor-pointer shrink-0"><Minus size={14} /></button>
+      <button aria-label={`Diminuir ${rotulo}`} onClick={() => aplicar((valor || base) - passo)} className="w-8 h-8 border border-line2 rounded-sm flex items-center justify-center cursor-pointer shrink-0"><Minus size={14} /></button>
       <input
         inputMode="decimal"
+        aria-label={rotulo}
         value={draft}
-        placeholder="0"
+        placeholder={base ? String(base) : '0'}
         className="num text-center"
         style={{ width: 76 }}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => { const v = parseFloat(draft.replace(',', '.')); if (!Number.isNaN(v) && v !== valor) aplicar(v); }}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
       />
-      <button aria-label="Aumentar" onClick={() => aplicar(valor + passo)} className="w-8 h-8 border border-line2 rounded-sm flex items-center justify-center cursor-pointer shrink-0"><Plus size={14} /></button>
+      <button aria-label={`Aumentar ${rotulo}`} onClick={() => aplicar((valor || base) + passo)} className="w-8 h-8 border border-line2 rounded-sm flex items-center justify-center cursor-pointer shrink-0"><Plus size={14} /></button>
     </div>
   );
 }
 
 function MetricaLinha({ def, r }: { def: MetricaDef; r: R }) {
   const atual = valorMetrica(r.metricas, r.hoje, def.key);
-  const semana = somaMetricaSemana(r.config, r.semana.n, r.metricas, def.key);
+  const semana = somaMetricaSemana(r.datasSemana, r.metricas, def.key);
   const set = (v: number | boolean) => r.setMetrica(r.hoje, def.key, v);
   return (
     <div className="flex items-center justify-between gap-3 py-2.5 border-b border-line last:border-0">
@@ -68,9 +69,11 @@ function MetricaLinha({ def, r }: { def: MetricaDef; r: R }) {
           <div className="rotulo" style={{ fontSize: 10 }}>{def.escala[0]} → {def.escala[1]}</div>
         )}
       </div>
-      {def.tipo === 'num' && <NumInput valor={atual} passo={def.passo || 1} onCommit={set} />}
+      {def.tipo === 'num' && <NumInput rotulo={def.label} valor={atual} base={def.key === 'peso' ? ultimoPeso(r.metricas)?.peso : 0} passo={def.passo || 1} onCommit={set} />}
       {def.tipo === 'check' && (
         <button
+          aria-pressed={Boolean(atual)}
+          aria-label={`${atual ? 'Desmarcar' : 'Marcar'} ${def.label}`}
           onClick={() => set(atual ? false : true)}
           className="rotulo px-3 py-2 rounded-sm border cursor-pointer"
           style={{ borderColor: atual ? COR.otimo : 'var(--color-line2)', color: atual ? COR.otimo : undefined, background: atual ? `${COR.otimo}18` : 'transparent' }}
@@ -81,6 +84,8 @@ function MetricaLinha({ def, r }: { def: MetricaDef; r: R }) {
           {[1, 2, 3, 4, 5].map((n) => (
             <button
               key={n}
+              aria-pressed={atual === n}
+              aria-label={`${def.label}: ${n} de 5`}
               onClick={() => set(n)}
               className="w-8 h-8 rounded-sm border num cursor-pointer text-sm"
               style={{ borderColor: atual === n ? '#22d3ee' : 'var(--color-line2)', color: atual === n ? '#22d3ee' : undefined, background: atual === n ? '#22d3ee18' : 'transparent' }}
@@ -103,7 +108,13 @@ function Livro({ r }: { r: R }) {
   const t = Number(total) || 0;
   const a = Number(atual) || 0;
   const p = t > 0 ? Math.min(100, Math.round((a / t) * 100)) : null;
-  const salvar = () => r.salvarConfig({ livro: { titulo: titulo.trim(), total: t, atual: a } });
+  const salvar = async () => {
+    if (titulo.trim() === (l?.titulo || '') && t === (l?.total || 0) && a === (l?.atual || 0)) return;
+    await r.salvarConfig({ livro: { titulo: titulo.trim(), total: t, atual: a } });
+    // Avançar no mesmo livro soma as páginas de hoje.
+    const lidas = l && l.atual > 0 && l.titulo === titulo.trim() ? a - l.atual : 0;
+    if (lidas > 0) await r.setMetrica(r.hoje, 'paginas', valorMetrica(r.metricas, r.hoje, 'paginas') + lidas);
+  };
   return (
     <section className="painel p-4">
       <Titulo extra={<Pct v={p} className="text-lg font-semibold" />}>Livro atual</Titulo>
@@ -128,7 +139,7 @@ function Refeicoes({ r }: { r: R }) {
   const [nome, setNome] = useState('');
   const [k, setK] = useState('');
   const peso = ultimoPeso(r.metricas);
-  const ader = aderenciaAlimentar(r.metricas, datasDaSemana(r.config, r.semana.n), r.hoje, meta);
+  const ader = aderenciaAlimentar(r.metricas, r.datasSemana, r.hoje, meta);
   const add = () => {
     const kc = parseInt(k, 10);
     if (!nome.trim() || Number.isNaN(kc)) return;
@@ -184,7 +195,13 @@ function Treino({ r }: { r: R }) {
             return (
               <button
                 key={e.id}
-                onClick={() => toggleExercicio(e.id, doDia.map((x) => x.id))}
+                aria-pressed={f}
+                onClick={async () => {
+                  const ids = doDia.map((x) => x.id);
+                  const prontos = ids.filter((id) => (id === e.id ? !f : feitos.includes(id))).length;
+                  await toggleExercicio(e.id, ids);
+                  await r.setMetrica(r.hoje, 'treino_feito', prontos / ids.length);
+                }}
                 className="w-full flex items-center gap-3 py-2.5 border-b border-line last:border-0 text-left cursor-pointer"
               >
                 <span className="w-5 h-5 rounded-sm border flex items-center justify-center shrink-0" style={{ borderColor: f ? COR.otimo : 'var(--color-line2)', background: f ? `${COR.otimo}25` : 'transparent' }}>{f ? '✓' : ''}</span>
@@ -210,9 +227,9 @@ function Treino({ r }: { r: R }) {
 }
 
 function CarreiraResumo({ r }: { r: R }) {
-  const min = minutosFeitosSemana(r.config, r.semana.n, r.logs, r.hoje, 'carreira');
-  const meta = metaSemanalMissoes(r.config, r.semana.n, 'carreira');
-  const soma = (k: string) => somaMetricaSemana(r.config, r.semana.n, r.metricas, k);
+  const min = minutosFeitosSemana(r.config, r.datasSemana, r.logs, r.hoje, 'carreira');
+  const meta = metaSemanalMissoes(r.config, r.datasSemana, 'carreira');
+  const soma = (k: string) => somaMetricaSemana(r.datasSemana, r.metricas, k);
   const linhas: [string, string][] = [
     ['Horas feitas na semana', `${(min / 60).toFixed(1)} h de ${(meta.minutos / 60).toFixed(0)} h`],
     ['Prospecções', String(soma('prospeccoes'))],
@@ -358,7 +375,7 @@ const MISSOES_CARISMA = [
 function PresencaCarisma({ r }: { r: R }) {
   const [salvando, setSalvando] = useState<string | null>(null);
   const [erro, setErro] = useState('');
-  const semanaDatas = datasDaSemana(r.config, r.semana.n);
+  const semanaDatas = r.datasSemana;
   const desafios = [
     ...PRATICAS_CARISMA,
     {
@@ -369,7 +386,7 @@ function PresencaCarisma({ r }: { r: R }) {
   ];
   const valores = r.metricas[r.hoje]?.valores || {};
   const xp = Object.entries(r.metricas).reduce((total, [data, dia]) => {
-    if (data < r.config.ciclo_inicio || data > r.hoje) return total;
+    if (data < inicioContagem(r.config, r.hoje) || data > r.hoje) return total;
     return total + desafios.reduce((n, d) => n + (dia.valores[d.key] === true ? 10 : 0), 0);
   }, 0);
   const nivel = Math.floor(xp / 200) + 1;
@@ -445,12 +462,12 @@ function sequenciaArea(r: R, area: AreaId): number {
   let d = r.hoje;
   // hoje ainda aberto não quebra a sequência
   const ex = execucaoDatas([d], r.logs, r.hoje, area, r.config.rotina);
-  if (ex.planejado > 0 && ex.feito === ex.planejado) n++;
+  if (ex.pct === 100) n++;
   d = somaDias(d, -1);
-  while (d >= r.config.ciclo_inicio) {
+  while (d >= inicioContagem(r.config, r.hoje)) {
     const e = execucaoDatas([d], r.logs, r.hoje, area, r.config.rotina);
-    if (e.planejado === 0) { d = somaDias(d, -1); continue; }
-    if (e.feito < e.planejado) break;
+    if (e.pct === null) { d = somaDias(d, -1); continue; }
+    if (e.pct < 100) break;
     n++;
     d = somaDias(d, -1);
   }
@@ -458,14 +475,14 @@ function sequenciaArea(r: R, area: AreaId): number {
 }
 
 function diagnosticoArea(r: R, def: AreaDef): string[] {
-  const e = execucaoSemana(r.config, r.semana.n, r.logs, r.hoje, def.id);
+  const e = execucaoDatas(r.datasSemana, r.logs, r.hoje, def.id, r.config.rotina);
   const ant = r.semana.n > 1 ? execucaoSemana(r.config, r.semana.n - 1, r.logs, r.hoje, def.id) : null;
   const out: string[] = [];
   if (e.pct === null) {
-    out.push(`Sem missões vencidas de ${def.nome} nesta semana. Nada a medir ainda.`);
+    out.push(`Nada registrado em ${def.nome} nesta semana. Marque uma prática ou um indicador para começar.`);
     return out;
   }
-  out.push(`${def.nome} está em ${e.pct}% na semana ${r.semana.n}: ${e.feito} de ${e.planejado} missões cumpridas.`);
+  out.push(`${def.nome} está em ${e.pct}% nesta semana: ${e.feito} de ${e.planejado} missões concluídas${e.extras ? ` e ${e.extras} ${e.extras === 1 ? 'dia' : 'dias'} de prática extra` : ''}.`);
   if (ant?.pct !== null && ant?.pct !== undefined) {
     const dif = e.pct - ant.pct;
     if (Math.abs(dif) > 3) out.push(dif > 0 ? `Subiu ${dif} pontos sobre a semana passada.` : `Caiu ${Math.abs(dif)} pontos sobre a semana passada.`);
@@ -495,9 +512,10 @@ export default function AreaPage({ id, ir, foco }: { id: AreaId; ir: Ir; foco?: 
   const Icon = def.icon;
   const pct = r.pcts[id];
   const sit = situacao(pct);
-  const meta = metaSemanalMissoes(r.config, r.semana.n, id);
-  const feitoMin = minutosFeitosSemana(r.config, r.semana.n, r.logs, r.hoje, id);
-  const exec = execucaoSemana(r.config, r.semana.n, r.logs, r.hoje, id);
+  const meta = metaSemanalMissoes(r.config, r.datasSemana, id);
+  const feitoMin = minutosFeitosSemana(r.config, r.datasSemana, r.logs, r.hoje, id);
+  const exec = execucaoDatas(r.datasSemana, r.logs, r.hoje, id, r.config.rotina);
+  const execHoje = execucaoDatas([r.hoje], r.logs, r.hoje, id, r.config.rotina);
   const missoes = r.missoes.filter((m) => m.area === id);
   const [editando, setEditando] = useState(false);
   const [rascunho, setRascunho] = useState('');
@@ -546,12 +564,13 @@ export default function AreaPage({ id, ir, foco }: { id: AreaId; ir: Ir; foco?: 
               <div><div className="rotulo" style={{ fontSize: 10 }}>Tempo</div><div className="num text-lg">{(feitoMin / 60).toFixed(1)}<span className="text-mute"> / {(meta.minutos / 60).toFixed(1)} h</span></div></div>
               <div><div className="rotulo" style={{ fontSize: 10 }}>Sequência</div><div className="num text-lg">{sequencia}<span className="text-mute"> d</span></div></div>
             </div>
-            <div className="mt-3"><Barra pct={meta.missoes ? Math.round((exec.feito / meta.missoes) * 100) : null} alt={5} /></div>
+            <p className="text-sm text-mute mt-3 num">Hoje: {execHoje.pct ?? 0}%{exec.extras > 0 && ` · ${exec.extras} ${exec.extras === 1 ? 'dia' : 'dias'} de prática extra na semana`}</p>
+            <div className="mt-2"><Barra pct={meta.missoes ? Math.min(100, Math.round((exec.credito / meta.missoes) * 100)) : exec.pct} alt={5} /></div>
           </section>
 
           <section className="painel p-4">
             <Titulo>Missões do dia</Titulo>
-            {missoes.length === 0 ? <Vazio>Sem missão desta área hoje ({diaDe(r.hoje) === 'SU' ? 'domingo' : 'dia livre'}).</Vazio> : missoes.map((m) => <MissaoLinhaPublica key={m.id} m={m} r={r} />)}
+            {missoes.length === 0 ? <Vazio>Sem missão desta área na agenda de hoje. O que você marcar aqui conta como prática extra.</Vazio> : missoes.map((m) => <MissaoLinhaPublica key={m.id} m={m} r={r} />)}
           </section>
 
           {id === 'esporte' && <><div id="pratica-do-dia"><Treino r={r} /></div><section className="legado-claro"><BibliotecaExercicios /></section></>}
@@ -572,6 +591,7 @@ export default function AreaPage({ id, ir, foco }: { id: AreaId; ir: Ir; foco?: 
           </section>
 
           <EvolucaoBarras key={id} r={r} area={id} />
+          <EvolucaoIndicadores key={`ind-${id}`} r={r} area={id} />
 
           <section className="painel-destaque p-4">
             <Titulo>Diagnóstico do General</Titulo>

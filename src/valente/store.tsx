@@ -1,12 +1,13 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   db, collection, doc, query, where, onSnapshot, setDoc, arrayUnion, arrayRemove, writeBatch,
   handleFirestoreError, OperationType,
 } from '../firebase';
 import { useAuth } from '../components/AuthContext';
 import { dateStr, todayStr } from '../utils/date';
-import type { AreaId } from './areas';
-import { chaveSemana, ciclosEncerrados, inicioVigente, semanasDoCiclo } from './calc';
+import { AREAS, missoesDoDia, type AreaId } from './areas';
+import { REGRAS, areaDaChave, praticaDaArea, praticasDoDia, vinculos } from './praticas';
+import { chaveSemana, ciclosEncerrados, diaDe, execucaoDatas, inicioVigente, semanasDoCiclo } from './calc';
 import { mudancaDaEtapa } from './etapas';
 import type { Planilha } from './links';
 import type { BlocoRotina } from '../config/rotinaSeed';
@@ -17,6 +18,8 @@ export interface LogDia {
   feitos: string[];
   iniciados: string[];
   adiados: string[];
+  /** Prática registrada dentro das áreas, de 0 a 1. Calculada, não gravada. */
+  pratica?: Partial<Record<AreaId, number>>;
 }
 
 export interface Big3Item {
@@ -85,6 +88,8 @@ function segundaDaSemana(d: Date): string {
 
 interface ValenteCtx {
   erro: string;
+  /** Confirmação curta do que acabou de ser marcado. */
+  aviso: string;
   carregando: boolean;
   logs: Record<string, LogDia>;
   metricas: Record<string, MetricasDia>;
@@ -110,9 +115,9 @@ export function useValente(): ValenteCtx {
 
 export function ValenteProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const [logs, setLogs] = useState<Record<string, LogDia>>({});
+  const [logsBrutos, setLogs] = useState<Record<string, LogDia>>({});
   const [erro, setErro] = useState('');
-  const [metricas, setMetricas] = useState<Record<string, MetricasDia>>({});
+  const [metricasBrutas, setMetricas] = useState<Record<string, MetricasDia>>({});
   const [configRaw, setConfigRaw] = useState<Partial<ConfigValente> | null>(null);
   const [rotina, setRotina] = useState<BlocoRotina[] | undefined>();
   const [prontos, setProntos] = useState({ logs: false, metricas: false, config: false, rotina: false });
@@ -201,6 +206,43 @@ export function ValenteProvider({ children }: { children: React.ReactNode }) {
     };
   }, [configRaw, rotina, hoje]);
 
+  // Etapa do ritual e indicador são o mesmo check: concluir um lado aparece no outro.
+  const metricas = useMemo(() => {
+    const out = { ...metricasBrutas };
+    for (const [data, log] of Object.entries(logsBrutos)) {
+      if (!log.feitos.length) continue;
+      for (const v of vinculos(missoesDoDia(diaDe(data), rotina))) {
+        if (!log.feitos.includes(v.missaoId) && !log.feitos.includes(v.etapaId)) continue;
+        const dia = out[data] || { valores: {}, refeicoes: [] };
+        out[data] = { ...dia, valores: { ...dia.valores, [v.chave]: true } };
+      }
+    }
+    return out;
+  }, [metricasBrutas, logsBrutos, rotina]);
+
+  const logs = useMemo(() => {
+    const out: Record<string, LogDia> = { ...logsBrutos };
+    for (const [data, m] of Object.entries(metricas)) {
+      const pratica = praticasDoDia(m);
+      if (Object.keys(pratica).length) out[data] = { ...(out[data] || { feitos: [], iniciados: [], adiados: [] }), pratica };
+    }
+    return out;
+  }, [logsBrutos, metricas]);
+
+  // Confirma na tela o efeito de cada marcação: quanto a área andou hoje.
+  const [aviso, setAviso] = useState('');
+  const acao = useRef('');
+  const antes = useRef<Record<string, number | null>>({});
+  useEffect(() => {
+    const agora = Object.fromEntries(AREAS.map((a) => [a.id, execucaoDatas([hoje], logs, hoje, a.id, rotina).pct]));
+    const mudou = AREAS.filter((a) => (agora[a.id] ?? 0) !== (antes.current[a.id] ?? 0));
+    antes.current = agora;
+    if (!acao.current) return;
+    setAviso(mudou.length ? mudou.map((a) => `${a.nome}: ${agora[a.id] ?? 0}% hoje`).join(' · ') : acao.current);
+    acao.current = '';
+  }, [logs, metricas, hoje, rotina]);
+  useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(''), 3000); return () => clearTimeout(t); }, [aviso]);
+
   const estadoMissao = useCallback((id: string, date: string = hoje): EstadoMissao => {
     const l = logs[date];
     if (!l) return 'pendente';
@@ -209,43 +251,6 @@ export function ValenteProvider({ children }: { children: React.ReactNode }) {
     if (l.adiados.includes(id)) return 'adiada';
     return 'pendente';
   }, [logs, hoje]);
-
-  const mudarMissao = useCallback(async (id: string, acao: 'concluir' | 'iniciar' | 'adiar' | 'reabrir', date: string = hoje) => {
-    if (!user) return;
-    const campos: Record<string, unknown> = { uid: user.uid, date, updated_at: new Date().toISOString() };
-    // Reabrir a missão também limpa as etapas dela (ids "missao:etapa").
-    const etapas = acao === 'reabrir' ? (logs[date]?.feitos || []).filter((f) => f.startsWith(`${id}:`)) : [];
-    const feitos = acao === 'concluir' ? arrayUnion(id) : arrayRemove(id, ...etapas);
-    const iniciados = acao === 'iniciar' ? arrayUnion(id) : arrayRemove(id);
-    const adiados = acao === 'adiar' ? arrayUnion(id) : arrayRemove(id);
-    campos.blocos_feitos = feitos;
-    campos.blocos_iniciados = iniciados;
-    campos.blocos_adiados = adiados;
-    try {
-      await setDoc(doc(db, 'rotina_logs', `${user.uid}_${date}`), campos, { merge: true });
-    } catch (e) {
-      setErro('Não foi possível salvar o check. Tente novamente.');
-      handleFirestoreError(e, OperationType.UPDATE, `rotina_logs/${user.uid}_${date}`);
-      throw e;
-    }
-  }, [user, hoje, logs]);
-
-  const mudarEtapa = useCallback(async (missaoId: string, etapaIds: string[], etapaId: string) => {
-    if (!user) return;
-    const { marcar, desmarcar } = mudancaDaEtapa(logs[hoje]?.feitos || [], missaoId, etapaIds, etapaId);
-    const ref = doc(db, 'rotina_logs', `${user.uid}_${hoje}`);
-    const base = { uid: user.uid, date: hoje, updated_at: new Date().toISOString() };
-    try {
-      const lote = writeBatch(db);
-      if (marcar.length) lote.set(ref, { ...base, blocos_feitos: arrayUnion(...marcar) }, { merge: true });
-      if (desmarcar.length) lote.set(ref, { ...base, blocos_feitos: arrayRemove(...desmarcar) }, { merge: true });
-      if (marcar.includes(missaoId)) lote.set(ref, { ...base, blocos_iniciados: arrayRemove(missaoId), blocos_adiados: arrayRemove(missaoId) }, { merge: true });
-      await lote.commit();
-    } catch (e) {
-      setErro('Não foi possível salvar a etapa. Tente novamente.');
-      handleFirestoreError(e, OperationType.UPDATE, `rotina_logs/${user.uid}_${hoje}`);
-    }
-  }, [user, hoje, logs]);
 
   const escreverMetricas = useCallback(async (date: string, dados: Record<string, unknown>) => {
     if (!user) return;
@@ -261,14 +266,86 @@ export function ValenteProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user]);
 
-  const setMetrica = useCallback((date: string, key: string, valor: number | boolean) =>
-    escreverMetricas(date, { valores: { [key]: valor } }), [escreverMetricas]);
+  const mudarMissao = useCallback(async (id: string, acaoMissao: 'concluir' | 'iniciar' | 'adiar' | 'reabrir', date: string = hoje) => {
+    if (!user) return;
+    const campos: Record<string, unknown> = { uid: user.uid, date, updated_at: new Date().toISOString() };
+    // Reabrir a missão também limpa as etapas dela (ids "missao:etapa").
+    const etapas = acaoMissao === 'reabrir' ? (logs[date]?.feitos || []).filter((f) => f.startsWith(`${id}:`)) : [];
+    const feitos = acaoMissao === 'concluir' ? arrayUnion(id) : arrayRemove(id, ...etapas);
+    const iniciados = acaoMissao === 'iniciar' ? arrayUnion(id) : arrayRemove(id);
+    const adiados = acaoMissao === 'adiar' ? arrayUnion(id) : arrayRemove(id);
+    campos.blocos_feitos = feitos;
+    campos.blocos_iniciados = iniciados;
+    campos.blocos_adiados = adiados;
+    if (date === hoje) acao.current = acao.current || 'Salvo';
+    try {
+      // Reabrir o ritual também desmarca os indicadores ligados às etapas dele.
+      const ligados = acaoMissao === 'reabrir' ? vinculos(missoesDoDia(diaDe(date), rotina)).filter((v) => v.missaoId === id) : [];
+      if (ligados.length) await escreverMetricas(date, { valores: Object.fromEntries(ligados.map((v) => [v.chave, false])) });
+      await setDoc(doc(db, 'rotina_logs', `${user.uid}_${date}`), campos, { merge: true });
+    } catch (e) {
+      setErro('Não foi possível salvar o check. Tente novamente.');
+      handleFirestoreError(e, OperationType.UPDATE, `rotina_logs/${user.uid}_${date}`);
+      throw e;
+    }
+  }, [user, hoje, logs, rotina, escreverMetricas]);
 
-  const addRefeicao = useCallback((date: string, nome: string, kcal: number, atuais: Refeicao[]) =>
-    escreverMetricas(date, { refeicoes: arrayUnion({ id: crypto.randomUUID(), nome, kcal }) }), [escreverMetricas]);
+  const mudarEtapa = useCallback(async (missaoId: string, etapaIds: string[], etapaId: string) => {
+    if (!user) return;
+    const { marcar, desmarcar } = mudancaDaEtapa(logs[hoje]?.feitos || [], missaoId, etapaIds, etapaId);
+    const ref = doc(db, 'rotina_logs', `${user.uid}_${hoje}`);
+    const base = { uid: user.uid, date: hoje, updated_at: new Date().toISOString() };
+    try {
+      const lote = writeBatch(db);
+      if (marcar.length) lote.set(ref, { ...base, blocos_feitos: arrayUnion(...marcar) }, { merge: true });
+      if (desmarcar.length) lote.set(ref, { ...base, blocos_feitos: arrayRemove(...desmarcar) }, { merge: true });
+      const ligados = vinculos(missoesDoDia(diaDe(hoje), rotina)).filter((v) => marcar.includes(v.etapaId) || desmarcar.includes(v.etapaId));
+      if (ligados.length) lote.set(doc(db, 'valente_metricas', `${user.uid}_${hoje}`), { uid: user.uid, date: hoje, valores: Object.fromEntries(ligados.map((v) => [v.chave, marcar.includes(v.etapaId)])) }, { merge: true });
+      acao.current = 'Etapa salva';
+      if (marcar.includes(missaoId)) lote.set(ref, { ...base, blocos_iniciados: arrayRemove(missaoId), blocos_adiados: arrayRemove(missaoId) }, { merge: true });
+      await lote.commit();
+    } catch (e) {
+      setErro('Não foi possível salvar a etapa. Tente novamente.');
+      handleFirestoreError(e, OperationType.UPDATE, `rotina_logs/${user.uid}_${hoje}`);
+    }
+  }, [user, hoje, logs, rotina]);
 
-  const removeRefeicao = useCallback((date: string, id: string, atuais: Refeicao[]) =>
-    escreverMetricas(date, { refeicoes: arrayRemove(...atuais.filter((r) => r.id === id)) }), [escreverMetricas]);
+  /** Fecha ou reabre a missão da agenda quando a prática da área enche ou deixa de estar cheia. */
+  const acompanharMissao = useCallback(async (date: string, area: AreaId, novo: MetricasDia) => {
+    if (date !== hoje) return;
+    const cheia = praticaDaArea(area, novo) >= 1;
+    if (cheia === praticaDaArea(area, metricas[date]) >= 1) return;
+    const previstas = missoesDoDia(diaDe(date), rotina).map((m) => m.id);
+    const missao = REGRAS[area].missoes.find((id) => previstas.includes(id));
+    if (missao && (logs[date]?.feitos.includes(missao) || false) !== cheia) await mudarMissao(missao, cheia ? 'concluir' : 'reabrir', date);
+  }, [hoje, metricas, logs, rotina, mudarMissao]);
+
+  const setMetrica = useCallback(async (date: string, key: string, valor: number | boolean) => {
+    const dia = metricas[date] || { valores: {}, refeicoes: [] };
+    // Indicador que é etapa do ritual: marca a etapa, que grava os dois lados.
+    const v = date === hoje ? vinculos(missoesDoDia(diaDe(date), rotina)).find((x) => x.chave === key) : undefined;
+    if (v) {
+      const feitos = logs[date]?.feitos || [];
+      if ((feitos.includes(v.missaoId) || feitos.includes(v.etapaId)) !== Boolean(valor)) return mudarEtapa(v.missaoId, v.etapaIds, v.etapaId);
+    }
+    acao.current = 'Salvo';
+    await escreverMetricas(date, { valores: { [key]: valor } });
+    const area = areaDaChave(key);
+    if (area) await acompanharMissao(date, area, { ...dia, valores: { ...dia.valores, [key]: valor } });
+  }, [metricas, logs, hoje, rotina, escreverMetricas, mudarEtapa, acompanharMissao]);
+
+  const addRefeicao = useCallback(async (date: string, nome: string, kcal: number, atuais: Refeicao[]) => {
+    const nova = { id: crypto.randomUUID(), nome, kcal };
+    acao.current = 'Refeição salva';
+    await escreverMetricas(date, { refeicoes: arrayUnion(nova) });
+    await acompanharMissao(date, 'alimentacao', { valores: metricas[date]?.valores || {}, refeicoes: [...atuais, nova] });
+  }, [escreverMetricas, acompanharMissao, metricas]);
+
+  const removeRefeicao = useCallback(async (date: string, id: string, atuais: Refeicao[]) => {
+    acao.current = 'Refeição removida';
+    await escreverMetricas(date, { refeicoes: arrayRemove(...atuais.filter((r) => r.id === id)) });
+    await acompanharMissao(date, 'alimentacao', { valores: metricas[date]?.valores || {}, refeicoes: atuais.filter((r) => r.id !== id) });
+  }, [escreverMetricas, acompanharMissao, metricas]);
 
   const salvarConfig = useCallback(async (parcial: Record<string, unknown>) => {
     if (!user) return;
@@ -292,7 +369,7 @@ export function ValenteProvider({ children }: { children: React.ReactNode }) {
   }, [user, configRaw, config.ciclo_inicio]);
 
   const value: ValenteCtx = {
-    erro,
+    erro, aviso,
     carregando: !(prontos.logs && prontos.metricas && prontos.config && prontos.rotina),
     logs, metricas, config, hoje,
     estadoMissao, mudarMissao, mudarEtapa, setMetrica, addRefeicao, removeRefeicao, salvarConfig,

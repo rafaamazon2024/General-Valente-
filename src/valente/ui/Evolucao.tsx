@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AREAS, AREA_POR_ID, COR, situacao, type AreaId } from '../areas';
-import { evolucao, semanaAtual, type PontoEvolucao } from '../calc';
+import { evolucao, evolucaoIndicador, semanaAtual, type PontoEvolucao } from '../calc';
 import type { useResumo } from '../useResumo';
 import { Titulo } from './kit';
 
@@ -25,7 +25,7 @@ function Aviso({ r, modo, vazio }: { r: R; modo: Modo; vazio: boolean }) {
   const antes = modo === 'semanas' && semanaAtual(r.config, r.hoje).aindaNaoComecou;
   const [, mes, dia] = r.config.ciclo_inicio.split('-');
   if (antes) return <p className="text-sm text-mute mt-2">O ciclo começa em {dia}/{mes}. As semanas aparecem a partir desse dia.</p>;
-  if (vazio) return <p className="text-sm text-mute mt-2">Nenhuma missão concluída neste período. Conclua uma missão para o gráfico andar.</p>;
+  if (vazio) return <p className="text-sm text-mute mt-2">Nada registrado neste período. Marque uma missão, prática ou indicador para o gráfico andar.</p>;
   return null;
 }
 
@@ -33,7 +33,7 @@ function Aviso({ r, modo, vazio }: { r: R; modo: Modo; vazio: boolean }) {
 export function EvolucaoBarras({ r, area, titulo = 'Evolução', altura = 200 }: { r: R; area?: AreaId; titulo?: string; altura?: number }) {
   const [modo, setModo] = useState<Modo>('dias');
   const dados = useMemo(() => evolucao(modo, r.config, r.logs, r.hoje, area), [modo, r.config, r.logs, r.hoje, area]);
-  const cor = (d: PontoEvolucao) => (d.atual && !d.feito ? 'var(--color-line2)' : COR[situacao(d.pct)]);
+  const cor = (d: PontoEvolucao) => (d.atual && !d.credito ? 'var(--color-line2)' : COR[situacao(d.pct)]);
   return <section className="painel p-4">
     <Titulo extra={<Periodo modo={modo} mudar={setModo} />}>{titulo}</Titulo>
     <div style={{ height: altura }}>
@@ -42,7 +42,7 @@ export function EvolucaoBarras({ r, area, titulo = 'Evolução', altura = 200 }:
           <CartesianGrid stroke="var(--color-line)" vertical={false} />
           <XAxis dataKey="rotulo" tick={EIXO} axisLine={false} tickLine={false} interval={0} />
           <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tick={EIXO} axisLine={false} tickLine={false} />
-          <Tooltip contentStyle={TT} cursor={{ fill: 'var(--color-line)', opacity: 0.4 }} labelFormatter={(_, p) => (p?.[0]?.payload as PontoEvolucao | undefined)?.titulo || ''} formatter={(v, _n, p) => [`${v}% · ${p.payload.feito} de ${p.payload.planejado} missões`, 'Execução']} />
+          <Tooltip contentStyle={TT} cursor={{ fill: 'var(--color-line)', opacity: 0.4 }} labelFormatter={(_, p) => (p?.[0]?.payload as PontoEvolucao | undefined)?.titulo || ''} formatter={(v, _n, p) => [`${v}% · ${p.payload.planejado ? `${p.payload.feito} de ${p.payload.planejado} missões` : 'prática extra'}`, 'Execução']} />
           {/* Dia com 0% ganha um traço, para não parecer dia sem missão. */}
           <Bar dataKey="pct" radius={[2, 2, 0, 0]} minPointSize={(v) => (v === null || v === undefined ? 0 : 3)} isAnimationActive={false}>
             {dados.map((d) => <Cell key={d.titulo} fill={cor(d)} />)}
@@ -50,7 +50,34 @@ export function EvolucaoBarras({ r, area, titulo = 'Evolução', altura = 200 }:
         </BarChart>
       </ResponsiveContainer>
     </div>
-    <Aviso r={r} modo={modo} vazio={dados.every((d) => !d.feito)} />
+    <Aviso r={r} modo={modo} vazio={dados.every((d) => !d.credito)} />
+  </section>;
+}
+
+/** Um indicador da área ao longo do tempo: soma, média ou último valor, conforme o tipo. */
+export function EvolucaoIndicadores({ r, area }: { r: R; area: AreaId }) {
+  const defs = AREA_POR_ID[area].metricas;
+  const [key, setKey] = useState(() => defs.find((d) => r.metricas[r.hoje]?.valores[d.key])?.key || defs[0].key);
+  const [modo, setModo] = useState<Modo>('dias');
+  const def = defs.find((d) => d.key === key) || defs[0];
+  const dados = useMemo(() => evolucaoIndicador(modo, r.config, r.metricas, r.hoje, def), [modo, r.config, r.metricas, r.hoje, def]);
+  const unidade = def.tipo === 'check' ? (modo === 'dias' ? '' : ' dias') : def.tipo === 'escala' ? ' de 5' : def.unidade ? ` ${def.unidade}` : '';
+  const max = def.tipo === 'escala' ? 5 : def.tipo === 'check' ? (modo === 'dias' ? 1 : 7) : 'auto';
+  return <section className="painel p-4">
+    <Titulo extra={<Periodo modo={modo} mudar={setModo} />}>Seus indicadores</Titulo>
+    <label className="block text-sm mb-3">Indicador<select value={key} onChange={(e) => setKey(e.target.value)}>{defs.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}</select></label>
+    <div style={{ height: 180 }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={dados} margin={{ left: -20, right: 4, top: 8 }}>
+          <CartesianGrid stroke="var(--color-line)" vertical={false} />
+          <XAxis dataKey="rotulo" tick={EIXO} axisLine={false} tickLine={false} interval={0} />
+          <YAxis domain={[0, max]} tick={EIXO} axisLine={false} tickLine={false} allowDecimals={def.key === 'peso' || def.key === 'km' || def.key === 'sono_horas'} />
+          <Tooltip contentStyle={TT} cursor={{ fill: 'var(--color-line)', opacity: 0.4 }} labelFormatter={(_, p) => p?.[0]?.payload?.titulo || ''} formatter={(v) => [def.tipo === 'check' && modo === 'dias' ? 'Feito' : `${v}${unidade}`, def.label]} />
+          <Bar dataKey="valor" radius={[2, 2, 0, 0]} fill={COR_LINHA[area]} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+    {dados.every((d) => d.valor === null) && <p className="text-sm text-mute mt-2">Nenhum registro de {def.label.toLowerCase()} neste período.</p>}
   </section>;
 }
 
@@ -58,7 +85,7 @@ export function EvolucaoAreas({ r }: { r: R }) {
   const [modo, setModo] = useState<Modo>('dias');
   // Começa pelas áreas em que houve alguma missão concluída nos últimos 14 dias.
   const [sel, setSel] = useState<AreaId[]>(() => {
-    const ativas = AREAS.filter((a) => evolucao('dias', r.config, r.logs, r.hoje, a.id).some((d) => d.feito)).map((a) => a.id);
+    const ativas = AREAS.filter((a) => evolucao('dias', r.config, r.logs, r.hoje, a.id).some((d) => d.credito)).map((a) => a.id);
     return ativas.length ? ativas : ['leitura', 'memorizacao', 'esporte'];
   });
   const dados = useMemo(() => {
