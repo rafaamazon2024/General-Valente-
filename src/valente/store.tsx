@@ -182,10 +182,10 @@ export function ValenteProvider({ children }: { children: React.ReactNode }) {
     rotina,
     ciclo_inicio: inicio,
     ciclo_primeiro: primeiro,
-    ciclosAnteriores: ciclosEncerrados(primeiro, inicio).map((c) => ({
+    ciclosAnteriores: [...ciclosEncerrados(primeiro, base), ...ciclosEncerrados(base, inicio)].map((c) => ({
       ...c,
-      big3: semanasDoCiclo(configRaw?.big3, c.inicio, primeiro),
-      revisoes: semanasDoCiclo(configRaw?.revisoes, c.inicio, primeiro),
+      big3: semanasDoCiclo(configRaw?.big3, c.inicio, primeiro, c.fim),
+      revisoes: semanasDoCiclo(configRaw?.revisoes, c.inicio, primeiro, c.fim),
     })),
     musicas: configRaw?.musicas || {},
     planilhas: configRaw?.planilhas || [],

@@ -29,6 +29,13 @@ describe('renovação do ciclo', () => {
     expect(semanasDoCiclo(mapa, '2026-12-21', '2026-09-28')).toEqual({ '1': 'novo' });
     expect(chaveSemana('2026-09-28', 13)).toBe('2026-12-21_1');
   });
+  it('junta um recomeço de até duas semanas ao ciclo anterior', () => {
+    expect(ciclosEncerrados('2026-09-28', '2026-12-28')).toEqual([{ inicio: '2026-09-28', fim: '2026-12-27' }]);
+    expect(ciclosEncerrados('2026-09-28', '2027-01-04')).toHaveLength(1);
+    expect(ciclosEncerrados('2026-09-28', '2027-01-05')).toHaveLength(2);
+    expect(ciclosEncerrados('2026-12-28', '2027-03-22')).toEqual([{ inicio: '2026-12-28', fim: '2027-03-21' }]);
+    expect(semanasDoCiclo({ '1': 'a', '2026-12-21_1': 'b' }, '2026-09-28', '2026-09-28', '2026-12-27')).toEqual({ '1': 'a', '13': 'b' });
+  });
   it('mostra a semana de segunda a domingo', () => {
     expect(semanaDoDia('2026-12-26')).toEqual(['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']);
     expect(semanaDoDia('2026-12-27')[0]).toBe('2026-12-21');

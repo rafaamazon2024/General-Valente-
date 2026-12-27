@@ -43,12 +43,20 @@ export function inicioVigente(base: string, hoje: string): string {
   return somaDias(base, completos * DIAS_CICLO);
 }
 
-/** Ciclos encerrados entre o primeiro início registrado e o ciclo atual. */
+/**
+ * Ciclos encerrados entre o primeiro início registrado e o ciclo atual. Recomeçar até duas
+ * semanas depois do início de um ciclo junta esse pedaço ao ciclo anterior.
+ */
 export function ciclosEncerrados(primeiro: string, atual: string): { inicio: string; fim: string }[] {
   const out: { inicio: string; fim: string }[] = [];
   for (let ini = primeiro; ini < atual; ini = somaDias(ini, DIAS_CICLO)) {
     const fim = somaDias(ini, DIAS_CICLO - 1);
     out.push({ inicio: ini, fim: fim < atual ? fim : somaDias(atual, -1) });
+  }
+  const resto = out[out.length - 1];
+  if (out.length > 1 && diasEntre(resto.inicio, resto.fim) < 14) {
+    out.pop();
+    out[out.length - 1].fim = resto.fim;
   }
   return out;
 }
@@ -58,10 +66,11 @@ export function chaveSemana(inicio: string, n: number): string {
   return n > 12 ? `${somaDias(inicio, DIAS_CICLO)}_${n - 12}` : `${inicio}_${n}`;
 }
 
-/** Semanas 1 a 12 de um ciclo. Registros antigos ("1".."12") pertencem ao primeiro ciclo. */
-export function semanasDoCiclo<T>(mapa: Record<string, T> | undefined, inicio: string, primeiro: string): Record<string, T> {
+/** Semanas de um ciclo (12, ou até 14 quando ele absorveu um recomeço). Registros antigos ("1".."12") pertencem ao primeiro ciclo. */
+export function semanasDoCiclo<T>(mapa: Record<string, T> | undefined, inicio: string, primeiro: string, fim?: string): Record<string, T> {
   const out: Record<string, T> = {};
-  for (let n = 1; n <= 12; n++) {
+  const total = fim ? Math.max(12, Math.ceil((diasEntre(inicio, fim) + 1) / 7)) : 12;
+  for (let n = 1; n <= total; n++) {
     const v = mapa?.[chaveSemana(inicio, n)] ?? (inicio === primeiro ? mapa?.[String(n)] : undefined);
     if (v !== undefined) out[String(n)] = v;
   }
